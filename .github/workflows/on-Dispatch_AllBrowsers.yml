@@ -33,11 +33,11 @@ jobs:
       SCREENSHOT: ${{ github.event.inputs.SCREENSHOT }}
     steps:
     - name: Checkout del código
-      uses: actions/checkout@v4
-    - name: Use Node.js 20
-      uses: actions/setup-node@v4
+      uses: actions/checkout@v7
+    - name: Use Node.js 24
+      uses: actions/setup-node@v7
       with:
-        node-version: '20.x'
+        node-version: '24.x'
 
     - name: Instalar dependencias
       run: npm install
@@ -57,20 +57,20 @@ jobs:
       
     - name: Guardar imagenes
       if: ${{ github.event.inputs.SCREENSHOT == 'true' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.browser }}-${{ matrix.device }}-screenshots
         path: ./output/screenshots
 
     - name: Guardar Videos
       if: ${{ github.event.inputs.VIDEO == 'true' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.browser }}-${{ matrix.device }}-videos
         path: ./output/videos
 
     - name: Guardar Reporte html
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.browser }}-${{ matrix.device }}-reporte
         path: ./output

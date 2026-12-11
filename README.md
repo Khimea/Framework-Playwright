@@ -16,7 +16,7 @@ Framework de automatización web en JavaScript (CommonJS) con **Playwright**, **
 
 | Qué | Detalle |
 |---|---|
-| Node.js | 20 o superior |
+| Node.js | 20 o superior (CI usa 24) |
 | Navegadores de Playwright | `npx playwright install` |
 | Java | Solo para generar el reporte Allure |
 
