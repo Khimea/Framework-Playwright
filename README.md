@@ -274,7 +274,7 @@ npm run format:check
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| `on-Push.yml` | push a `main` | Corre en chromium, firefox y webkit; sube reporte Allure, capturas y videos. |
+| `on-Push-Regression.yml` | push a `main` | Corre en chromium, firefox y webkit; sube reporte Allure, capturas y videos. |
 | `on-Dispatch.yml` | manual | Elegís dispositivo, video y capturas. |
 | `on-Dispatch_AllBrowsers.yml` | manual | Todos los navegadores. |
 | `on-Dispatch_Mobile.yml` | manual | MobileChrome / MobileSafari. |
