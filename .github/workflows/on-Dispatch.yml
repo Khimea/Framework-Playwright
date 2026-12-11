@@ -24,7 +24,8 @@ on:
         required: true
         default: 'chromium'
         type: choice
-        options: 
+        options:
+          - chromium
           - MobileChrome
           - MobileSafari
 jobs:
@@ -63,18 +64,18 @@ jobs:
       if: ${{ github.event.inputs.SCREENSHOT == 'true' }}
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ github.event.inputs.BROWSERS }}-screenshots
+        name: ${{ github.event.inputs.DEVICES }}-screenshots
         path: ./output/screenshots
 
     - name: Guardar Videos
       if: ${{ github.event.inputs.VIDEO == 'true' }}
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ github.event.inputs.BROWSERS }}-videos
+        name: ${{ github.event.inputs.DEVICES }}-videos
         path: ./output/videos
 
     - name: Guardar Reporte html
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ github.event.inputs.BROWSERS }}-reporte
+        name: ${{ github.event.inputs.DEVICES }}-reporte
         path: ./output

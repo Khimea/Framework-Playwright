@@ -13,6 +13,7 @@
       "@tasks/*": ["src/tasks/*"],
       "@steps/*": ["src/steps/*"],
       "@utils": ["support/utils.js"],
+      "@session": ["support/session.js"],
       "@data/*": ["data/*"],
       "module-alias/register": ["types/module-alias-register.d.ts"]
     },
@@ -23,7 +24,7 @@
     "skipLibCheck": true
   },
   "include": [
-    "global.d.ts",
+    
     "types/**/*.d.ts",
     "src/**/*.js",
     "support/**/*.js",

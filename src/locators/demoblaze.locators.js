@@ -1,17 +1,20 @@
+require('module-alias/register');
+const { getPage } = require('@session');
+
 const locators = {
-    cardProduct: () => global.page.locator('.card-title'),
-    addProductToCart: () => global.page.getByRole('link', { name: 'Add to cart' }),
-    homeNavBar: () => global.page.locator('.nav-item'),
-    btnCart: () => global.page.locator('#cartur'),
-    placeOrderButton: () => global.page.getByRole('button', { name: 'Place Order' }),
-    inputName: () => global.page.locator('#name'),
-    inputCountry: () => global.page.locator('#country'),
-    inputCity: () => global.page.locator('#city'),
-    inputCard: () => global.page.locator('#card'),
-    inputMonth: () => global.page.locator('#month'),
-    inputYear: () => global.page.locator('#year'),
-    btnPurchase: () => global.page.getByRole('button', { name: 'Purchase' }),
-    lblPurchaseResult: () => global.page.locator('.sweet-alert h2'),
+    cardProduct: () => getPage().locator('.card-title a'),
+    addProductToCart: () => getPage().getByRole('link', { name: 'Add to cart' }),
+    homeNavBar: () => getPage().locator('.nav-item'),
+    btnCart: () => getPage().locator('#cartur'),
+    placeOrderButton: () => getPage().getByRole('button', { name: 'Place Order' }),
+    inputName: () => getPage().locator('#name'),
+    inputCountry: () => getPage().locator('#country'),
+    inputCity: () => getPage().locator('#city'),
+    inputCard: () => getPage().locator('#card'),
+    inputMonth: () => getPage().locator('#month'),
+    inputYear: () => getPage().locator('#year'),
+    btnPurchase: () => getPage().getByRole('button', { name: 'Purchase' }),
+    lblPurchaseResult: () => getPage().locator('.sweet-alert h2'),
 };
 
 module.exports = { locators };

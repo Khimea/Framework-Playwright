@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const session = require('./session');
 
 const recordVideo = process.env.VIDEO === 'true';
 const screenshotEnabled = process.env.SCREENSHOT === 'true';
@@ -34,7 +35,7 @@ const takeScreenshot = async (world, nameFile, force = false) => {
         await fs.promises.mkdir(dir, { recursive: true });
 
         const imagePath = path.join(dir, `${nameFile}.png`);
-        const image = await global.page.screenshot();
+        const image = await session.getPage().screenshot();
         await fs.promises.writeFile(imagePath, image);
         attachFile(world, imagePath, 'image/png');
     } catch (error) {
@@ -53,7 +54,7 @@ const saveVideo = async (world, nameFile) => {
         await fs.promises.mkdir(dir, { recursive: true });
 
         const videoPath = path.join(dir, `${nameFile}.webm`);
-        const video = global.page.video();
+        const video = session.getPage().video();
         if (!video) return;
         const tempPath = await video.path();
         await fs.promises.rename(tempPath, videoPath);
@@ -71,16 +72,16 @@ const saveVideo = async (world, nameFile) => {
  * @param {boolean} failed
  */
 const stopTracing = async (world, nameFile, failed) => {
-    if (process.env.TRACE !== 'true' || !global.context) return;
+    if (process.env.TRACE !== 'true' || !session.peekContext()) return;
     try {
         if (failed) {
             const dir = path.resolve(__dirname, '../output/traces');
             await fs.promises.mkdir(dir, { recursive: true });
             const tracePath = path.join(dir, `${nameFile}.zip`);
-            await global.context.tracing.stop({ path: tracePath });
+            await session.getContext().tracing.stop({ path: tracePath });
             attachFile(world, tracePath, 'application/zip');
         } else {
-            await global.context.tracing.stop();
+            await session.getContext().tracing.stop();
         }
     } catch (error) {
         console.error('Error stopping trace:', error);

@@ -21,10 +21,6 @@ module.exports = [
                 clearTimeout: 'readonly',
                 setInterval: 'readonly',
                 clearInterval: 'readonly',
-                // Test globals (definidos en global.d.ts)
-                page: 'readonly',
-                browser: 'readonly',
-                context: 'readonly',
             },
         },
         rules: {

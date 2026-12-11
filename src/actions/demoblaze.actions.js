@@ -1,11 +1,12 @@
 require('module-alias/register');
+const { getPage } = require('@session');
 const elements = require('@locators/demoblaze.locators').locators;
 
 class actions {
     async navigate() {
         const url = process.env.WEB_URL;
         if (!url) throw new Error('WEB_URL environment variable is not defined');
-        await global.page.goto(url);
+        await getPage().goto(url);
     }
 
     async clickProduct(productName) {
@@ -15,7 +16,7 @@ class actions {
     async addToCart() {
         // El alert de confirmación aparece al hacer click: se registra la espera antes.
         const [dialog] = await Promise.all([
-            global.page.waitForEvent('dialog'),
+            getPage().waitForEvent('dialog'),
             elements.addProductToCart().click(),
         ]);
         await dialog.accept();

@@ -1,11 +1,12 @@
 require('module-alias/register');
+const { getPage } = require('@session');
 const { expect } = require('@playwright/test');
 const { actions } = require('@actions/demoblaze.actions');
 const elements = require('@locators/demoblaze.locators').locators;
 
 class DemoblazeTask extends actions {
     async fillPurchaseForm(data) {
-        await global.page.waitForURL('**/cart.html');
+        await getPage().waitForURL('**/cart.html');
         await this.typeName(data.name);
         await this.typeCountry(data.country);
         await this.typeCity(data.city);

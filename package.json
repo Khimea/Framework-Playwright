@@ -7,17 +7,23 @@
   "scripts": {
     "test": "cucumber-js features/*.feature --format=json:output/report.json",
     "test:debug": "cucumber-js features/*.feature --format progress --format json:output/report.json",
-    "test:local": "cross-env HEADLESS=false DEVICE=Chrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
-    "test:headless": "cross-env HEADLESS=true DEVICE=Chrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
-    "test:mobile": "cross-env HEADLESS=true DEVICE=MobileChrome MOBILE=true VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
+    "test:local": "cross-env HEADLESS=false VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
+    "test:headless": "cross-env HEADLESS=true VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
+    "test:mobile": "cross-env HEADLESS=true DEVICE=MobileChrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
     "test:tag": "cucumber-js features/*.feature --tags",
     "generate-report": "allure generate output/allure-results --clean -o output/allure-report",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:responsive": "cross-env HEADLESS=true VIEWPORT=390x844 SCREENSHOT=true npm run test && npm run generate-report"
   },
-  "keywords": ["playwright", "cucumber", "allure", "automation"],
+  "keywords": [
+    "playwright",
+    "cucumber",
+    "allure",
+    "automation"
+  ],
   "author": "",
   "license": "MIT",
   "devDependencies": {
@@ -37,6 +43,7 @@
   },
   "_moduleAliases": {
     "@utils": "support/utils.js",
+    "@session": "support/session.js",
     "@locators": "src/locators",
     "@actions": "src/actions",
     "@tasks": "src/tasks",

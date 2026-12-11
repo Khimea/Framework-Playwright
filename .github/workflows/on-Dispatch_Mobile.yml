@@ -55,7 +55,7 @@ jobs:
       run: mkdir -p output/screenshots
 
     - name: Run Playwright tests
-      run: npx cross-env HEADLESS=true MOBILE=true DEVICE=${{ github.event.inputs.DEVICES }} VIDEO=${{ github.event.inputs.VIDEO }} SCREENSHOT=${{ github.event.inputs.SCREENSHOT }} cucumber-js features/*.feature --format=json:output/report.json
+      run: npx cross-env HEADLESS=true DEVICE=${{ github.event.inputs.DEVICES }} VIDEO=${{ github.event.inputs.VIDEO }} SCREENSHOT=${{ github.event.inputs.SCREENSHOT }} cucumber-js features/*.feature --format=json:output/report.json
 
     - name: Generar reporte  
       run: npm run generate-report
@@ -64,18 +64,18 @@ jobs:
       if: ${{ github.event.inputs.SCREENSHOT == 'true' }}
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ github.event.inputs.BROWSERS }}-screenshots
+        name: ${{ github.event.inputs.DEVICES }}-screenshots
         path: ./output/screenshots
 
     - name: Guardar Videos
       if: ${{ github.event.inputs.VIDEO == 'true' }}
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ github.event.inputs.BROWSERS }}-videos
+        name: ${{ github.event.inputs.DEVICES }}-videos
         path: ./output/videos
 
     - name: Guardar Reporte html
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ github.event.inputs.BROWSERS }}-reporte
+        name: ${{ github.event.inputs.DEVICES }}-reporte
         path: ./output

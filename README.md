@@ -44,7 +44,7 @@ Feature (Gherkin)  ->  Steps  ->  Task  ->  Actions  ->  Locators  ->  Página
 
 | Capa | Archivo | Responsabilidad | Reglas |
 |---|---|---|---|
-| **L**ocators | `src/locators/<pagina>.locators.js` | Dice **dónde** está cada elemento. | Solo selectores. Cada locator es una función `() => global.page.locator(...)`. Sin lógica. |
+| **L**ocators | `src/locators/<pagina>.locators.js` | Dice **dónde** está cada elemento. | Solo selectores. Cada locator es una función `() => getPage().locator(...)`. Sin lógica de negocio. |
 | **A**ctions | `src/actions/<pagina>.actions.js` | Dice **cómo** se interactúa con la UI (click, fill, navegar). | Usa locators. **Sin `expect`**. Un método, una interacción. |
 | **T**asks | `src/tasks/<pagina>.task.js` | Combina actions en flujos y **valida** el resultado. | Extiende la clase de actions de la misma página. Acá viven los `expect`. Se exporta como instancia. |
 | Steps | `src/steps/<pagina>.Steps.js` | Conecta el texto Gherkin con un task. | Sin selectores ni lógica; solo llama al task. |
@@ -53,15 +53,18 @@ Ejemplo mínimo (login):
 
 ```js
 // src/locators/login.locators.js
+require('module-alias/register');
+const { getPage } = require('@session');
 const locators = {
-    usernameInput: () => global.page.locator('#username'),
-    loginButton: () => global.page.getByRole('button', { name: 'Login' }),
-    welcome: () => global.page.getByText('Bienvenido'),
+    usernameInput: () => getPage().locator('#username'),
+    loginButton: () => getPage().getByRole('button', { name: 'Login' }),
+    welcome: () => getPage().getByText('Bienvenido'),
 };
 module.exports = { locators };
 
 // src/actions/login.actions.js
 require('module-alias/register');
+const { getPage } = require('@session');
 const elements = require('@locators/login.locators').locators;
 class actions {
     async typeUsername(value) { await elements.usernameInput().fill(value); }
@@ -100,17 +103,17 @@ Then('Validar acceso exitoso', async () => login.validateLogin());
 Cada locator se escribe como una función flecha:
 
 ```js
-cardProduct: () => global.page.locator('.card-title'),
+cardProduct: () => getPage().locator('.card-title'),
 ```
 
-y no como un texto (`cardProduct: '.card-title'`) ni como una variable ya resuelta (`cardProduct = global.page.locator('.card-title')`). El motivo:
+y no como un texto (`cardProduct: '.card-title'`) ni como una variable ya resuelta (`cardProduct = getPage().locator('.card-title')`). El motivo:
 
-- **`global.page` no existe cuando se carga el archivo.** El hook `Before` crea una página nueva por escenario. Un locator resuelto al importar el módulo fallaría o quedaría atado a la página de un escenario anterior.
-- **La función se evalúa al usarla**, con la página activa en ese momento. Si una acción abre un popup y el hook reasigna `global.page`, el locator siguiente ya apunta a la página correcta.
-- **Permite locators con parámetros**, por ejemplo `row: (name) => global.page.locator('tr', { hasText: name })`.
+- **La página no existe cuando se carga el archivo.** El hook `Before` crea una página nueva por escenario. Un locator resuelto al importar el módulo fallaría o quedaría atado a la página de un escenario anterior.
+- **La función se evalúa al usarla**, con la página activa en ese momento. Si una acción abre un popup y el hook cambia la página de la sesión, el locator siguiente ya apunta a la página correcta.
+- **Permite locators con parámetros**, por ejemplo `row: (name) => getPage().locator('tr', { hasText: name })`.
 - **Permite usar `getByRole`, `getByText`, `filter`**, que no se pueden guardar como un simple texto.
 
-Con un texto también se podría trabajar, pero habría que escribir `global.page.locator(elements.cardProduct)` en cada uso y se perderían las dos últimas ventajas.
+Con un texto también se podría trabajar, pero habría que escribir `getPage().locator(elements.cardProduct)` en cada uso y se perderían las dos últimas ventajas.
 
 
 **Para agregar una página nueva:** creá los cuatro archivos con el mismo nombre (`<pagina>.locators.js`, `.actions.js`, `.task.js`, `.Steps.js`) y `features/<pagina>.feature`. `cucumber.json` los carga solos por glob, sin registrar nada.
@@ -126,16 +129,28 @@ src/
 features/     <pagina>.feature       escenarios en Gherkin
 data/                                datos de prueba en JSON
 support/
-  TestHooks.js        hooks: abre y cierra el navegador, inyecta global.page, adjunta evidencia
+  TestHooks.js        hooks: abre y cierra el navegador, adjunta evidencia
+  session.js          navegador, contexto y página activa del escenario (getPage, getContext...)
   browser.Config.js   lanza el navegador y arma el contexto según las variables de entorno
   utils.js            screenshots, videos, trazas
 cucumber.json         carga automática de support, steps, locators, actions y tasks; reporter Allure
 playwright.config.js  solo se usa para tomar dispositivos/viewports por nombre de proyecto
 ```
 
-Alias de módulos (definidos en `package.json` y `jsconfig.json`; este último da el autocompletado y la navegación en el editor): `@locators`, `@actions`, `@tasks`, `@steps`, `@utils`, `@data`.
+Alias de módulos (definidos en `package.json` y `jsconfig.json`; este último da el autocompletado y la navegación en el editor): `@locators`, `@actions`, `@tasks`, `@steps`, `@utils`, `@session`, `@data`.
 
-`global.page` lo inyecta `TestHooks.js` antes de cada escenario: no se inicializa en ningún archivo de página. Si una acción abre un popup, el hook pasa `global.page` al popup.
+### La sesión (`support/session.js`)
+
+El navegador, el contexto y la página del escenario en curso viven en un único módulo, no en variables globales. El hook `Before` los carga y el resto del código los pide:
+
+```js
+const { getPage, getContext, getBrowser } = require('@session');
+```
+
+- **Error claro:** si se usa un locator o una action fuera de un escenario, falla con `No hay page activo: la sesión se abre en el hook Before...` en vez de un `undefined` difícil de rastrear.
+- **Un solo punto de cambio:** si cambia cómo se obtiene la página, se toca `session.js` y nada más. También permite probar actions o tasks con otra página llamando a `setPage(...)`.
+- **Popups:** si una acción abre una pestaña nueva, el hook llama a `setPage(popup)` y los locators siguientes ya apuntan a ella.
+- `peekPage()`, `peekContext()` y `peekBrowser()` devuelven el valor o `null` sin lanzar error; los usan los hooks de limpieza y de evidencia.
 
 ## Variables de entorno
 
@@ -144,16 +159,16 @@ Alias de módulos (definidos en `package.json` y `jsconfig.json`; este último d
 | `WEB_URL` | vacía | URL a la que navega `navigate()`. Si falta, lanza un error explícito. |
 | `WEB_USERNAME` / `WEB_PASSWORD` | placeholders | Credenciales de prueba para los tests que las usen. |
 | `HEADLESS` | ventana visible | `true` corre sin ventana. |
-| `BROWSER_TYPE` | `chromium` | `chromium`, `firefox` o `webkit`. |
-| `MOBILE` | sin definir | `true` emula un dispositivo (ver `DEVICE`). |
-| `DEVICE` | `chromium` | Proyecto de `playwright.config.js`: `chromium`, `firefox`, `webkit`, `MobileChrome`, `MobileSafari`. Solo con `MOBILE=true`. |
+| `BROWSER_TYPE` | el del dispositivo, o `chromium` | `chromium`, `firefox` o `webkit`. Un iPhone corre en `webkit` salvo que lo fuerces. |
+| `DEVICE` | sin definir (escritorio) | Dispositivo a emular: un proyecto de `playwright.config.js` (`MobileChrome`, `MobileSafari`) o cualquier dispositivo de Playwright (`Pixel 7`, `iPhone 14`, `iPad Pro 11`). Si no existe, falla con un mensaje claro. |
+| `VIEWPORT` | sin definir | `ANCHOxALTO` (ej. `390x844`). Fuerza el tamaño de pantalla para probar responsive sin emular un dispositivo; con `DEVICE` pisa su tamaño. |
 | `VIDEO` | desactivado | `true` graba un video por escenario en `output/videos/`. |
 | `SCREENSHOT` | desactivado | `true` guarda captura al final de cada escenario. En un fallo se guarda siempre. |
 | `TRACE` | desactivado | `true` activa trazas de Playwright; se guardan solo si el escenario falla. |
 | `BLOCK_ADS` | desactivado | `true` aborta requests a redes de publicidad conocidas. |
 | `IGNORE_HTTPS_ERRORS` | `false` | `true` acepta certificados inválidos. Solo para ambientes de prueba con certificado propio. |
 
-`HEADLESS`, `VIDEO`, `SCREENSHOT`, `TRACE`, `BLOCK_ADS`, `IGNORE_HTTPS_ERRORS`, `BROWSER_TYPE`, `DEVICE` y `MOBILE` se leen al cargar los módulos, antes que `dotenv`. Pasalas por el entorno del proceso (como hacen los scripts con `cross-env`); `WEB_URL` y similares sí funcionan desde `.env`.
+Todas las variables se leen al ejecutar, así que funcionan tanto desde el entorno del proceso (`cross-env`, CI) como desde `.env`.
 
 ## Correr los tests
 
@@ -163,8 +178,30 @@ npm run test:debug              # igual, con progreso en consola
 npm run test:local              # ventana visible, video y screenshots; genera el reporte
 npm run test:headless           # sin ventana, video y screenshots; genera el reporte
 npm run test:mobile             # MobileChrome (Pixel 5), headless; genera el reporte
+npm run test:responsive         # escritorio con viewport 390x844; genera el reporte
 npm run test:tag -- "@smoke"    # solo escenarios con ese tag
 ```
+
+## Pruebas mobile y responsive
+
+Se eligen solo con variables de entorno, sin tocar código:
+
+```bash
+# Emular un dispositivo (usa su navegador, viewport, user agent y touch)
+DEVICE=MobileChrome npm test              # Pixel 5 en chromium
+DEVICE="iPhone 14" npm test               # corre en webkit
+DEVICE="Pixel 7" BROWSER_TYPE=chromium npm test
+
+# Solo probar un tamaño de pantalla (breakpoints), sin emular dispositivo
+VIEWPORT=390x844 npm test
+
+# Un dispositivo con otro tamaño
+DEVICE="Pixel 7" VIEWPORT=600x900 npm test
+```
+
+En PowerShell: `$env:DEVICE="iPhone 14"; npm test`. La lista completa de dispositivos está en la [documentación de Playwright](https://playwright.dev/docs/emulation#devices). Los dispositivos Apple necesitan `npx playwright install webkit`.
+
+En CI, los workflows manuales reciben `DEVICE` como entrada (`chromium`, `MobileChrome` o `MobileSafari`).
 
 ## Reporte Allure
 
