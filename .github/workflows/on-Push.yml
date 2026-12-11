@@ -10,6 +10,8 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
     runs-on: ubuntu-latest
+    env:
+      WEB_URL: https://www.demoblaze.com/
     steps:
     - name: Checkout del código
       uses: actions/checkout@v4

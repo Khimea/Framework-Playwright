@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HEADLESS: true
+      WEB_URL: https://www.demoblaze.com/
       BROWSER_TYPE: ${{ matrix.browser }} 
       VIDEO: ${{ github.event.inputs.VIDEO }}
       SCREENSHOT: ${{ github.event.inputs.SCREENSHOT }}

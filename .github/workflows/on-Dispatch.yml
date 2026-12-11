@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HEADLESS: true
+      WEB_URL: https://www.demoblaze.com/
       DEVICE: ${{ github.event.inputs.DEVICES }}
       VIDEO: ${{ github.event.inputs.VIDEO }}
       SCREENSHOT: ${{ github.event.inputs.SCREENSHOT }}

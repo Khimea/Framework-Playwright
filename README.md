@@ -266,6 +266,8 @@ npm run format:check
 | `on-Dispatch_AllBrowsers.yml` | manual | Todos los navegadores. |
 | `on-Dispatch_Mobile.yml` | manual | MobileChrome / MobileSafari. |
 
+Los workflows definen `WEB_URL` en su bloque `env`, porque `.env` no se versiona. Para apuntar a otro ambiente, cambiá ese valor en el YAML o usá una variable del repositorio.
+
 ## Contribución
 
 1. Hacé un fork y creá una rama: `git checkout -b feature/nueva-caracteristica`.
