@@ -1,5 +1,5 @@
 // @ts-check
-const {defineConfig, devices} = require('@playwright/test')
+const { defineConfig, devices } = require('@playwright/test');
 
 /**
  * Read environment variables from file.
@@ -44,7 +44,6 @@ module.exports = defineConfig({
 
     /* Configure projects for major browsers */
     projects: [
-
         {
             name: 'chromium',
             use: {
@@ -55,25 +54,22 @@ module.exports = defineConfig({
 
         {
             name: 'firefox',
-            use: {...devices['Desktop Firefox']},
+            use: { ...devices['Desktop Firefox'] },
         },
 
         {
             name: 'webkit',
-            use: {...devices['Desktop Safari']},
+            use: { ...devices['Desktop Safari'] },
         },
 
         /* Test against mobile viewports. */
-         {
-           name: 'MobileChrome',
-           use: { ...devices['Pixel 5'],
-                    isMobile: true },
-         },
-         {
-           name: 'MobileSafari',
-           use: { ...devices['iPhone 12'],
-            isMobile: true
-            },
+        {
+            name: 'MobileChrome',
+            use: { ...devices['Pixel 5'], isMobile: true },
+        },
+        {
+            name: 'MobileSafari',
+            use: { ...devices['iPhone 12'], isMobile: true },
         },
 
         /* Test against branded browsers. */
@@ -86,5 +82,4 @@ module.exports = defineConfig({
         //   use: { channel: 'chrome' },
         // },
     ],
-
-})
+});

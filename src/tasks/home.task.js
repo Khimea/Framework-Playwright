@@ -1,5 +1,5 @@
 require('module-alias/register');
-const { expect } = require('@playwright/test');
+const { expect } = require('@expect');
 const { actions } = require('@actions/home.actions');
 const elements = require('@locators/home.locators').locators;
 

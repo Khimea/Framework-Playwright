@@ -68,9 +68,13 @@ const getBrowser = async () => {
     if (!['chromium', 'firefox', 'webkit'].includes(browserType)) {
         throw new Error(`BROWSER_TYPE="${browserType}" inválido. Usá chromium, firefox o webkit.`);
     }
-    return /** @type {Record<string, import('@playwright/test').BrowserType>} */ (playwright)[
-        browserType
-    ].launch({ headless: flag('HEADLESS') });
+    /** @type {Record<string, import('@playwright/test').BrowserType>} */
+    const types = {
+        chromium: playwright.chromium,
+        firefox: playwright.firefox,
+        webkit: playwright.webkit,
+    };
+    return types[browserType].launch({ headless: flag('HEADLESS') });
 };
 
 /**

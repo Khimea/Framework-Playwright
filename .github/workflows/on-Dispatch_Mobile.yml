@@ -56,7 +56,7 @@ jobs:
       run: mkdir -p output/screenshots
 
     - name: Run Playwright tests
-      run: npx cross-env HEADLESS=true DEVICE=${{ github.event.inputs.DEVICES }} VIDEO=${{ github.event.inputs.VIDEO }} SCREENSHOT=${{ github.event.inputs.SCREENSHOT }} npm run test:debug
+      run: npx cross-env HEADLESS=true DEVICE=${{ github.event.inputs.DEVICES }} VIDEO=${{ github.event.inputs.VIDEO }} SCREENSHOT=${{ github.event.inputs.SCREENSHOT }} npm run test:ci
 
     - name: Generar reporte
       if: ${{ !cancelled() }}

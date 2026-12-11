@@ -30,7 +30,7 @@ jobs:
       run: mkdir -p output/screenshots
 
     - name: Run Playwright tests
-      run: npx cross-env HEADLESS=true BROWSER_TYPE=${{ matrix.browser }} VIDEO=true SCREENSHOT=true npm run test:debug
+      run: npx cross-env HEADLESS=true BROWSER_TYPE=${{ matrix.browser }} VIDEO=true SCREENSHOT=true npm run test:ci
    
     - name: Generar reporte
       if: ${{ !cancelled() }}
@@ -56,3 +56,66 @@ jobs:
       with:
         name: ${{ matrix.browser }}-reportes
         path: ./output
+
+  publish-report:
+    # Junta los resultados de cada navegador y publica un reporte Allure por
+    # navegador en GitHub Pages, conservando el historial de corridas anteriores.
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - name: Checkout del código
+      uses: actions/checkout@v7
+
+    - name: Use Node.js 24
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24.x'
+        cache: npm
+
+    - name: Instalar dependencias
+      run: npm ci
+
+    - name: Descargar resultados
+      uses: actions/download-artifact@v8
+      with:
+        pattern: '*-reportes'
+        path: results
+
+    - name: Generar reportes con historial
+      run: |
+        owner="${GITHUB_REPOSITORY_OWNER,,}"
+        repo="${GITHUB_REPOSITORY#*/}"
+        base="https://${owner}.github.io/${repo}"
+        mkdir -p site
+        links=""
+        for b in chromium firefox webkit; do
+          src="results/${b}-reportes/allure-results"
+          [ -d "$src" ] || continue
+          mkdir -p "$src/history"
+          for f in history.json history-trend.json duration-trend.json categories-trend.json retry-trend.json; do
+            curl -fsSL "${base}/${b}/history/${f}" -o "$src/history/${f}" || rm -f "$src/history/${f}"
+          done
+          npx allure generate "$src" --clean -o "site/${b}"
+          links="${links}<li><a href=\"${b}/\">${b}</a></li>"
+        done
+        printf '<!doctype html><meta charset="utf-8"><title>Reportes Allure</title><h1>Reportes Allure</h1><ul>%s</ul>' "$links" > site/index.html
+
+    - name: Configurar Pages
+      uses: actions/configure-pages@v6
+
+    - name: Subir sitio
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: site
+
+    - name: Publicar
+      id: deployment
+      uses: actions/deploy-pages@v5

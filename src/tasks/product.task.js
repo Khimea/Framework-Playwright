@@ -1,5 +1,5 @@
 require('module-alias/register');
-const { expect } = require('@playwright/test');
+const { expect } = require('@expect');
 const { actions } = require('@actions/product.actions');
 
 class ProductTask extends actions {

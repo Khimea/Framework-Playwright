@@ -4,3 +4,6 @@ tests
 allure-report
 package-lock.json
 *.feature
+.github
+README.md
+.husky

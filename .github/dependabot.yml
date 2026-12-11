@@ -1,0 +1,27 @@
+# Mantiene al día las actions de los workflows y las dependencias de npm.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'ci'
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'deps'
+    open-pull-requests-limit: 5
+    groups:
+      playwright:
+        patterns: ['@playwright/*', 'playwright*']
+      cucumber-allure:
+        patterns: ['@cucumber/*', 'allure-*']
+      tooling:
+        patterns: ['eslint', '@eslint/*', 'prettier', 'typescript', 'husky', 'lint-staged']

@@ -167,11 +167,13 @@ support/
   session.js          navegador, contexto y página activa del escenario (getPage, getContext...)
   browser.Config.js   lanza el navegador y arma el contexto según las variables de entorno
   utils.js            screenshots, videos, trazas
+  expect.js           expect de Playwright con timeout propio (EXPECT_TIMEOUT)
+  __tests__/          tests del framework (resolución de DEVICE/VIEWPORT, sesión)
 cucumber.json         carga automática de support, steps, locators, actions y tasks; reporter Allure
 playwright.config.js  solo se usa para tomar dispositivos/viewports por nombre de proyecto
 ```
 
-Alias de módulos (definidos en `package.json` y `jsconfig.json`; este último da el autocompletado y la navegación en el editor): `@locators`, `@actions`, `@tasks`, `@steps`, `@utils`, `@session`, `@data`.
+Alias de módulos (definidos en `package.json` y `jsconfig.json`; este último da el autocompletado y la navegación en el editor): `@locators`, `@actions`, `@tasks`, `@steps`, `@utils`, `@session`, `@expect`, `@data`.
 
 ### La sesión (`support/session.js`)
 
@@ -199,6 +201,7 @@ const { getPage, getContext, getBrowser } = require('@session');
 | `VIDEO` | desactivado | `true` graba un video por escenario en `output/videos/`. |
 | `SCREENSHOT` | desactivado | `true` guarda captura al final de cada escenario. En un fallo se guarda siempre. |
 | `TRACE` | desactivado | `true` activa trazas de Playwright; se guardan solo si el escenario falla. |
+| `EXPECT_TIMEOUT` | `15000` | Milisegundos que esperan las aserciones (`expect`). Fuera del runner de Playwright el valor por defecto sería de 5 s. |
 | `BLOCK_ADS` | desactivado | `true` aborta requests a redes de publicidad conocidas. |
 | `IGNORE_HTTPS_ERRORS` | `false` | `true` acepta certificados inválidos. Solo para ambientes de prueba con certificado propio. |
 
@@ -214,6 +217,8 @@ npm run test:headless           # sin ventana, video y screenshots; genera el re
 npm run test:mobile             # MobileChrome (Pixel 5), headless; genera el reporte
 npm run test:responsive         # escritorio con viewport 390x844; genera el reporte
 npm run test:tag -- "@smoke"    # solo escenarios con ese tag
+npm run test:parallel           # 3 workers en paralelo (cada uno es un proceso aparte)
+npm run test:ci                 # como CI: reintenta 1 vez un escenario que falle
 ```
 
 ## Pruebas mobile y responsive
@@ -268,16 +273,28 @@ npm run lint          # ESLint
 npm run lint:fix
 npm run format        # Prettier
 npm run format:check
+npm run typecheck     # tsc sobre el JS (checkJs), sin generar archivos
+npm run test:unit     # tests del framework (node:test), sin navegador
 ```
+
+- **Pre-commit (husky + lint-staged):** al hacer `git commit`, los `.js` y `.json` que cambiaste pasan por ESLint (con `--fix`) y Prettier. Se instala solo con `npm install` (script `prepare`).
+- **Tests del framework:** `support/__tests__/` cubre cómo se resuelven `DEVICE`, `VIEWPORT` y `BROWSER_TYPE` y el comportamiento de la sesión. Corren en menos de un segundo porque no abren un navegador.
+- **Reintentos:** `test:ci` usa `--retry 1`: un escenario que falla se repite una vez y el reporte lo marca como reintentado. Sirve para absorber fallas intermitentes sin esconderlas.
+- **Paralelo:** `test:parallel` reparte los escenarios entre 3 procesos. `session.js` es seguro porque cada worker tiene su propio estado.
 
 ## CI (GitHub Actions)
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| `on-Push-Regression.yml` | push a `main` | Corre en chromium, firefox y webkit; sube reporte Allure, capturas y videos. |
+| `quality.yml` | push a `main` y pull requests | Lint, formato, typecheck y tests del framework. Falla antes de abrir navegadores. |
+| `on-Push-Regression.yml` | push a `main` | Corre en chromium, firefox y webkit, sube la evidencia y publica el reporte Allure en GitHub Pages. |
 | `on-Dispatch.yml` | manual | Elegís dispositivo, video y capturas. |
 | `on-Dispatch_AllBrowsers.yml` | manual | Todos los navegadores. |
 | `on-Dispatch_Mobile.yml` | manual | MobileChrome / MobileSafari. |
+
+- **Evidencia aunque falle:** el reporte, las capturas y los videos se suben siempre, incluso si los tests fallan.
+- **Reporte en Pages:** cada push publica un reporte Allure por navegador en `https://<usuario>.github.io/<repositorio>/` (`chromium/`, `firefox/`, `webkit/`), con el historial de corridas anteriores. Requiere Pages habilitado con la fuente "GitHub Actions".
+- **Dependabot:** `.github/dependabot.yml` abre PRs semanales para actualizar las actions y las dependencias de npm, así los workflows no quedan desactualizados.
 
 Los workflows definen `WEB_URL` en su bloque `env`, porque `.env` no se versiona. Para apuntar a otro ambiente, cambiá ese valor en el YAML o usá una variable del repositorio.
 

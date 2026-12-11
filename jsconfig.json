@@ -1,39 +1,29 @@
 {
-  "compilerOptions": {
-    "checkJs": true,
-    "target": "ES2022",
-    "module": "commonjs",
-    "moduleResolution": "node",
-    "ignoreDeprecations": "6.0",
-    "lib": ["ES2022", "DOM"],
-    "baseUrl": ".",
-    "paths": {
-      "@locators/*": ["src/locators/*"],
-      "@actions/*": ["src/actions/*"],
-      "@tasks/*": ["src/tasks/*"],
-      "@steps/*": ["src/steps/*"],
-      "@utils": ["support/utils.js"],
-      "@session": ["support/session.js"],
-      "@data/*": ["data/*"],
-      "module-alias/register": ["types/module-alias-register.d.ts"]
+    "compilerOptions": {
+        "checkJs": true,
+        "noEmit": true,
+        "target": "ES2022",
+        "module": "nodenext",
+        "moduleResolution": "nodenext",
+        "lib": ["ES2022", "DOM"],
+        "paths": {
+            "@locators/*": ["./src/locators/*"],
+            "@actions/*": ["./src/actions/*"],
+            "@tasks/*": ["./src/tasks/*"],
+            "@steps/*": ["./src/steps/*"],
+            "@utils": ["./support/utils.js"],
+            "@session": ["./support/session.js"],
+            "@expect": ["./support/expect.js"],
+            "@data/*": ["./data/*"],
+            "module-alias/register": ["./types/module-alias-register.d.ts"]
+        },
+        "types": ["node", "@playwright/test"],
+        "resolveJsonModule": true,
+        "esModuleInterop": true,
+        "allowSyntheticDefaultImports": true,
+        "skipLibCheck": true,
+        "maxNodeModuleJsDepth": 0
     },
-    "types": ["node", "@playwright/test"],
-    "resolveJsonModule": true,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
-    "skipLibCheck": true
-  },
-  "include": [
-    
-    "types/**/*.d.ts",
-    "src/**/*.js",
-    "support/**/*.js",
-    "playwright.config.js"
-  ],
-  "exclude": [
-    "node_modules",
-    "output",
-    "tests",
-    "allure-report"
-  ]
+    "include": ["types/**/*.d.ts", "src/**/*.js", "support/**/*.js", "playwright.config.js"],
+    "exclude": ["node_modules", "output", "allure-report"]
 }

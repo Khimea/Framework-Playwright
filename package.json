@@ -1,53 +1,71 @@
 {
-  "name": "framework-playwright",
-  "version": "2.0.0",
-  "description": "Framework de automatización web con Playwright, Cucumber y Allure",
-  "main": "index.js",
-  "type": "commonjs",
-  "scripts": {
-    "test": "cucumber-js features/*.feature --format=json:output/report.json",
-    "test:debug": "cucumber-js features/*.feature --format progress --format json:output/report.json --format allure-cucumberjs/reporter",
-    "test:local": "cross-env HEADLESS=false VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
-    "test:headless": "cross-env HEADLESS=true VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
-    "test:mobile": "cross-env HEADLESS=true DEVICE=MobileChrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
-    "test:tag": "cucumber-js features/*.feature --tags",
-    "generate-report": "allure generate output/allure-results --clean -o output/allure-report",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "test:responsive": "cross-env HEADLESS=true VIEWPORT=390x844 SCREENSHOT=true npm run test && npm run generate-report"
-  },
-  "keywords": [
-    "playwright",
-    "cucumber",
-    "allure",
-    "automation"
-  ],
-  "author": "",
-  "license": "MIT",
-  "devDependencies": {
-    "@cucumber/cucumber": "^10.3.1",
-    "@eslint/js": "^9.15.0",
-    "@playwright/test": "^1.50.1",
-    "@types/node": "^20.19.39",
-    "allure-commandline": "^2.33.0",
-    "allure-cucumberjs": "^3.2.1",
-    "cross-env": "^7.0.3",
-    "dotenv": "^16.4.5",
-    "eslint": "^9.15.0",
-    "prettier": "^3.3.3"
-  },
-  "dependencies": {
-    "module-alias": "^2.2.3"
-  },
-  "_moduleAliases": {
-    "@utils": "support/utils.js",
-    "@session": "support/session.js",
-    "@locators": "src/locators",
-    "@actions": "src/actions",
-    "@tasks": "src/tasks",
-    "@steps": "src/steps",
-    "@data": "data"
-  }
+    "name": "framework-playwright",
+    "version": "2.0.0",
+    "description": "Framework de automatización web con Playwright, Cucumber y Allure",
+    "main": "index.js",
+    "type": "commonjs",
+    "scripts": {
+        "test": "cucumber-js features/*.feature --format=json:output/report.json",
+        "test:debug": "cucumber-js features/*.feature --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
+        "test:local": "cross-env HEADLESS=false VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
+        "test:headless": "cross-env HEADLESS=true VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
+        "test:mobile": "cross-env HEADLESS=true DEVICE=MobileChrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
+        "test:tag": "cucumber-js features/*.feature --tags",
+        "generate-report": "allure generate output/allure-results --clean -o output/allure-report",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "test:responsive": "cross-env HEADLESS=true VIEWPORT=390x844 SCREENSHOT=true npm run test && npm run generate-report",
+        "test:unit": "node --test",
+        "typecheck": "tsc -p jsconfig.json",
+        "test:ci": "cucumber-js features/*.feature --retry 1 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
+        "test:parallel": "cucumber-js features/*.feature --parallel 3 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
+        "prepare": "husky"
+    },
+    "keywords": [
+        "playwright",
+        "cucumber",
+        "allure",
+        "automation"
+    ],
+    "author": "",
+    "license": "MIT",
+    "devDependencies": {
+        "@cucumber/cucumber": "^10.3.1",
+        "@eslint/js": "^9.15.0",
+        "@playwright/test": "^1.50.1",
+        "@types/node": "^20.19.39",
+        "allure-commandline": "^2.33.0",
+        "allure-cucumberjs": "^3.2.1",
+        "cross-env": "^7.0.3",
+        "dotenv": "^16.4.5",
+        "eslint": "^9.15.0",
+        "husky": "^9.1.7",
+        "lint-staged": "^16.4.0",
+        "prettier": "^3.3.3",
+        "typescript": "^7.0.2"
+    },
+    "dependencies": {
+        "module-alias": "^2.2.3"
+    },
+    "_moduleAliases": {
+        "@utils": "support/utils.js",
+        "@session": "support/session.js",
+        "@expect": "support/expect.js",
+        "@locators": "src/locators",
+        "@actions": "src/actions",
+        "@tasks": "src/tasks",
+        "@steps": "src/steps",
+        "@data": "data"
+    },
+    "lint-staged": {
+        "*.js": [
+            "eslint --fix",
+            "prettier --write"
+        ],
+        "*.json": [
+            "prettier --write"
+        ]
+    }
 }
