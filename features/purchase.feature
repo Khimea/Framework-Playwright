@@ -1,5 +1,5 @@
 @regression
-Feature: Demoblaze - Compra de productos
+Feature: Compra - Flujo completo de compra
 
     Como usuario de la tienda
     Quiero comprar productos desde el carrito

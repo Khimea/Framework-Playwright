@@ -1,10 +1,11 @@
 require('module-alias/register');
-const { getPage } = require('@session');
 const { expect } = require('@playwright/test');
-const { actions } = require('@actions/demoblaze.actions');
-const elements = require('@locators/demoblaze.locators').locators;
+const { getPage } = require('@session');
+const { actions } = require('@actions/cart.actions');
+const elements = require('@locators/cart.locators').locators;
 
-class DemoblazeTask extends actions {
+class CartTask extends actions {
+    /** @param {{ name: string, country: string, city: string, card: string, month: string, year: string }} data */
     async fillPurchaseForm(data) {
         await getPage().waitForURL('**/cart.html');
         await this.typeName(data.name);
@@ -20,4 +21,4 @@ class DemoblazeTask extends actions {
     }
 }
 
-module.exports = new DemoblazeTask();
+module.exports = new CartTask();

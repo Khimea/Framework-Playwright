@@ -34,7 +34,7 @@ Completá `.env` con la URL del sistema bajo prueba (`WEB_URL`). Para Demoblaze:
 
 ## Patrón LAT: Locators, Actions, Tasks
 
-El código se organiza **por página**, no por flujo. Todos los archivos de una página comparten nombre (`demoblaze.*`, `login.*`, `checkout.*`) y se reparten en tres capas, más los steps que las conectan al Gherkin.
+El código se organiza **por página**, no por flujo. Todos los archivos de una página comparten nombre (`home.*`, `product.*`, `cart.*`) y se reparten en tres capas, más los steps que las conectan al Gherkin.
 
 ```
 Feature (Gherkin)  ->  Steps  ->  Task  ->  Actions  ->  Locators  ->  Página
@@ -138,6 +138,19 @@ Reglas prácticas:
 - Para descubrir el nombre accesible de un elemento: `await locator.ariaSnapshot()` o el Inspector (`npx playwright codegen <url>`).
 
 **Para agregar una página nueva:** creá los cuatro archivos con el mismo nombre (`<pagina>.locators.js`, `.actions.js`, `.task.js`, `.Steps.js`) y `features/<pagina>.feature`. `cucumber.json` los carga solos por glob, sin registrar nada.
+
+## Páginas del proyecto
+
+El ejemplo está segmentado por las páginas de Demoblaze. Cada una tiene sus cuatro archivos (`locators`, `actions`, `task`, `Steps`):
+
+| Página | Qué cubre | Feature |
+|---|---|---|
+| `home` | Abrir la tienda, ver el catálogo, elegir un producto. | `features/home.feature` |
+| `product` | Detalle del producto y alta en el carro (confirmación del alert). | `features/product.feature` |
+| `cart` | Carrito, formulario de compra y confirmación. | `features/purchase.feature` (flujo completo) |
+| `navbar` | Barra de navegación, común a todas las páginas (Home, Cart...). | usada desde los demás |
+
+Un flujo que cruza páginas (como `purchase.feature`) no necesita un archivo propio en `src/`: reutiliza los steps de cada página. Los steps de Cucumber son globales, así que un `.feature` puede mezclar steps de `home`, `product`, `cart` y `navbar`. Lo que sí hay que cuidar es **no repetir el texto de un step** entre dos archivos de steps.
 
 ## Estructura
 
