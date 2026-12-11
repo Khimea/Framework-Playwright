@@ -1,38 +1,16 @@
-var fs = require("fs");
 const path = require('path');
+const fs = require('fs');
 
-const recordVideo = process.env.VIDEO === 'true' ? true : false;
-const screenshot = process.env.SCREENSHOT === 'true' ? true : false;
+const recordVideo = process.env.VIDEO === 'true';
+const screenshotEnabled = process.env.SCREENSHOT === 'true';
 
+/** @param {any} scenario */
 const getNameFile = async (scenario) => {
-    let { name: scenarioName } = scenario.pickle;
-    let status = scenario.result ? scenario.result.status : '';
-    return `${getDate()}_${status}_${scenarioName}`;
-}
-
-const takeScreenshot = async (nameFile) => {
-    if (screenshot) {
-        try {
-            let image = await global.page.screenshot();
-            await fs.promises.writeFile(`./screenshots/${nameFile}.png`, image, 'base64');
-            //console.log("Screenshot guardada: " + nameFile);
-        } catch (err) {
-            console.log(err);
-        }
-    }
-};
-
-const saveVideo = async (nameFile) => {
-    if (recordVideo) {
-        videoname = await page.video().path()
-        global.page.close();
-        try {
-            await fs.promises.rename(videoname, "./videos/" + nameFile + ".webm");
-            //console.log("Video guardado: " + nameFile);
-        } catch (error) {
-            console.error("Error al guardar el video:", error);
-        }
-    }
+    const { name: scenarioName } = scenario.pickle;
+    const status = scenario.result ? scenario.result.status : '';
+    // Windows no permite estos caracteres en nombres de archivo
+    const safeName = scenarioName.replace(/[:\\/*?"<>|]/g, '-');
+    return `${getDate()}_${status}_${safeName}`;
 };
 
 const getDate = () => {
@@ -42,9 +20,91 @@ const getDate = () => {
     return `${dia}_${hora}`;
 };
 
+/**
+ * Toma screenshot. Si force=true, lo toma siempre (usar para fallos).
+ * Si force=false, respeta el flag SCREENSHOT del entorno.
+ * @param {any} world
+ * @param {string} nameFile
+ * @param {boolean} [force]
+ */
+const takeScreenshot = async (world, nameFile, force = false) => {
+    if (!force && !screenshotEnabled) return;
+    try {
+        const dir = path.resolve(__dirname, '../output/screenshots');
+        await fs.promises.mkdir(dir, { recursive: true });
+
+        const imagePath = path.join(dir, `${nameFile}.png`);
+        const image = await global.page.screenshot();
+        await fs.promises.writeFile(imagePath, image);
+        attachFile(world, imagePath, 'image/png');
+    } catch (error) {
+        console.error('Error taking screenshot:', error);
+    }
+};
+
+/**
+ * @param {any} world
+ * @param {string} nameFile
+ */
+const saveVideo = async (world, nameFile) => {
+    if (!recordVideo) return;
+    try {
+        const dir = path.resolve(__dirname, '../output/videos');
+        await fs.promises.mkdir(dir, { recursive: true });
+
+        const videoPath = path.join(dir, `${nameFile}.webm`);
+        const video = global.page.video();
+        if (!video) return;
+        const tempPath = await video.path();
+        await fs.promises.rename(tempPath, videoPath);
+        attachFile(world, videoPath, 'video/webm');
+    } catch (error) {
+        console.error('Error saving video:', error);
+    }
+};
+
+/**
+ * Detiene tracing. Si el escenario fall, guarda el archivo .zip.
+ * Si pas, descarta el trace para no llenar disco.
+ * @param {any} world
+ * @param {string} nameFile
+ * @param {boolean} failed
+ */
+const stopTracing = async (world, nameFile, failed) => {
+    if (process.env.TRACE !== 'true' || !global.context) return;
+    try {
+        if (failed) {
+            const dir = path.resolve(__dirname, '../output/traces');
+            await fs.promises.mkdir(dir, { recursive: true });
+            const tracePath = path.join(dir, `${nameFile}.zip`);
+            await global.context.tracing.stop({ path: tracePath });
+            attachFile(world, tracePath, 'application/zip');
+        } else {
+            await global.context.tracing.stop();
+        }
+    } catch (error) {
+        console.error('Error stopping trace:', error);
+    }
+};
+
+/**
+ * @param {any} world
+ * @param {string} filePath
+ * @param {string} mediaType
+ */
+const attachFile = (world, filePath, mediaType) => {
+    if (fs.existsSync(filePath)) {
+        world.attach(fs.readFileSync(filePath), {
+            mediaType,
+            fileName: path.basename(filePath),
+        });
+    }
+};
+
 module.exports = {
-    takeScreenshot,
-    getDate,
     getNameFile,
-    saveVideo
+    getDate,
+    takeScreenshot,
+    saveVideo,
+    stopTracing,
 };

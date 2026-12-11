@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
+    "lib": ["ES2022", "DOM"],
+    "baseUrl": ".",
+    "paths": {
+      "@locators/*": ["src/locators/*"],
+      "@actions/*": ["src/actions/*"],
+      "@tasks/*": ["src/tasks/*"],
+      "@steps/*": ["src/steps/*"],
+      "@utils": ["support/utils.js"],
+      "@data/*": ["data/*"],
+      "module-alias/register": ["types/module-alias-register.d.ts"]
+    },
+    "types": ["node", "@playwright/test"],
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "global.d.ts",
+    "types/**/*.d.ts",
+    "src/**/*.js",
+    "support/**/*.js",
+    "playwright.config.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "output",
+    "tests",
+    "allure-report"
+  ]
+}

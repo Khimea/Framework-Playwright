@@ -1,12 +1,20 @@
-
+# Dependencies
 /node_modules
-package-lock.json
-output/TestReport_$(npm
+
+# Environment / secrets
+.env
+.env.local
+
+# Test output
 /output
-*.png
+/screenshots
 /videos
-.idea/libraries/cache.xml
-.idea/misc.xml
-.idea/modules.xml
-.idea/POC-Playwright.iml
-.idea/vcs.xml
+/test-results
+/playwright-report
+*.png
+*.webm
+
+# IDE
+.idea/
+.vscode/
+*.iml

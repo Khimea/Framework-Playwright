@@ -24,11 +24,11 @@ jobs:
     - name: Instalar Playwright
       run: npx playwright install --with-deps
 
-    - name: Crear carpeta "screenshots"
-      run: mkdir -p screenshots
+    - name: Crear carpeta de screenshots
+      run: mkdir -p output/screenshots
 
     - name: Run Playwright tests
-      run: npx cross-env HEADLESS=true BROWSER_TYPE=${{ matrix.browser }} VIDEO=true SCREENSHOT=true cucumber-js Features/*.feature --format=json:output/report.json
+      run: npx cross-env HEADLESS=true BROWSER_TYPE=${{ matrix.browser }} VIDEO=true SCREENSHOT=true cucumber-js features/*.feature --format=json:output/report.json
    
     - name: Generar reporte  
       run: npm run generate-report
@@ -37,13 +37,13 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: ${{ matrix.browser }}-screenshots
-        path: ./screenshots
+        path: ./output/screenshots
 
     - name: Guardar Videos
       uses: actions/upload-artifact@v4
       with:
         name: ${{ matrix.browser }}-videos
-        path: ./videos
+        path: ./output/videos
 
     - name: Guardar Reporte html
       uses: actions/upload-artifact@v4

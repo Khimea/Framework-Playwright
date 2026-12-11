@@ -11,9 +11,9 @@ const {defineConfig, devices} = require('@playwright/test')
  * @see https://playwright.dev/docs/test-configuration
  */
 module.exports = defineConfig({
-    testDir: './Features/*.feature',
+    testDir: './features',
     /* Maximum time one test can run for. */
-    timeout: 60 * 10000,
+    timeout: 60 * 1000,
     expect: {
         /**
          * Maximum time expect() should wait for the condition to be met.
