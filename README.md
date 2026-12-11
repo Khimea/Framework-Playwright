@@ -103,7 +103,7 @@ Cada locator se escribe como una función flecha:
 cardProduct: () => global.page.locator('.card-title'),
 ```
 
-y no como un texto (`cardProduct: '.card-title'`) ni como una variable ya resuelta (`cardProduct = global.page.locator('.card-title')`). El motivo es de **correctitud**, no de velocidad:
+y no como un texto (`cardProduct: '.card-title'`) ni como una variable ya resuelta (`cardProduct = global.page.locator('.card-title')`). El motivo:
 
 - **`global.page` no existe cuando se carga el archivo.** El hook `Before` crea una página nueva por escenario. Un locator resuelto al importar el módulo fallaría o quedaría atado a la página de un escenario anterior.
 - **La función se evalúa al usarla**, con la página activa en ese momento. Si una acción abre un popup y el hook reasigna `global.page`, el locator siguiente ya apunta a la página correcta.
@@ -112,7 +112,6 @@ y no como un texto (`cardProduct: '.card-title'`) ni como una variable ya resuel
 
 Con un texto también se podría trabajar, pero habría que escribir `global.page.locator(elements.cardProduct)` en cada uso y se perderían las dos últimas ventajas.
 
-**No es una optimización de rendimiento.** Crear un Locator en Playwright solo describe cómo buscar el elemento y no toca el DOM; la búsqueda real ocurre al hacer `.click()`, `.fill()` o `expect(...)`, y cuesta lo mismo con una función que con una variable. Además el Locator se vuelve a resolver en cada acción, así que sigue funcionando si el DOM se re-renderiza.
 
 **Para agregar una página nueva:** creá los cuatro archivos con el mismo nombre (`<pagina>.locators.js`, `.actions.js`, `.task.js`, `.Steps.js`) y `features/<pagina>.feature`. `cucumber.json` los carga solos por glob, sin registrar nada.
 
