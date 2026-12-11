@@ -44,7 +44,7 @@ Feature (Gherkin)  ->  Steps  ->  Task  ->  Actions  ->  Locators  ->  Página
 
 | Capa | Archivo | Responsabilidad | Reglas |
 |---|---|---|---|
-| **L**ocators | `src/locators/<pagina>.locators.js` | Dice **dónde** está cada elemento. | Solo selectores. Cada locator es una función `() => getPage().locator(...)`. Sin lógica de negocio. |
+| **L**ocators | `src/locators/<pagina>.locators.js` | Dice **dónde** está cada elemento. | Solo selectores. Cada locator es una función `() => getPage().getByRole(...)`. Sin lógica de negocio. |
 | **A**ctions | `src/actions/<pagina>.actions.js` | Dice **cómo** se interactúa con la UI (click, fill, navegar). | Usa locators. **Sin `expect`**. Un método, una interacción. |
 | **T**asks | `src/tasks/<pagina>.task.js` | Combina actions en flujos y **valida** el resultado. | Extiende la clase de actions de la misma página. Acá viven los `expect`. Se exporta como instancia. |
 | Steps | `src/steps/<pagina>.Steps.js` | Conecta el texto Gherkin con un task. | Sin selectores ni lógica; solo llama al task. |
@@ -56,9 +56,9 @@ Ejemplo mínimo (login):
 require('module-alias/register');
 const { getPage } = require('@session');
 const locators = {
-    usernameInput: () => getPage().locator('#username'),
+    usernameInput: () => getPage().getByLabel('Usuario'),
     loginButton: () => getPage().getByRole('button', { name: 'Login' }),
-    welcome: () => getPage().getByText('Bienvenido'),
+    welcome: () => getPage().getByRole('heading', { name: 'Bienvenido' }),
 };
 module.exports = { locators };
 
@@ -103,18 +103,39 @@ Then('Validar acceso exitoso', async () => login.validateLogin());
 Cada locator se escribe como una función flecha:
 
 ```js
-cardProduct: () => getPage().locator('.card-title'),
+product: (name) => getPage().getByRole('link', { name, exact: true }),
 ```
 
-y no como un texto (`cardProduct: '.card-title'`) ni como una variable ya resuelta (`cardProduct = getPage().locator('.card-title')`). El motivo:
+y no como un texto (`product: 'Samsung galaxy s7'`) ni como una variable ya resuelta (`product = getPage().getByRole('link', ...)`). El motivo:
 
 - **La página no existe cuando se carga el archivo.** El hook `Before` crea una página nueva por escenario. Un locator resuelto al importar el módulo fallaría o quedaría atado a la página de un escenario anterior.
 - **La función se evalúa al usarla**, con la página activa en ese momento. Si una acción abre un popup y el hook cambia la página de la sesión, el locator siguiente ya apunta a la página correcta.
-- **Permite locators con parámetros**, por ejemplo `row: (name) => getPage().locator('tr', { hasText: name })`.
+- **Permite locators con parámetros**, por ejemplo `row: (name) => getPage().getByRole('row', { name })`.
 - **Permite usar `getByRole`, `getByText`, `filter`**, que no se pueden guardar como un simple texto.
 
-Con un texto también se podría trabajar, pero habría que escribir `getPage().locator(elements.cardProduct)` en cada uso y se perderían las dos últimas ventajas.
+Con un texto también se podría trabajar, pero habría que escribir `getPage().getByRole(...)` en cada uso y se perderían las dos últimas ventajas.
 
+
+### Cómo escribir locators
+
+Se busca el elemento **como lo percibe el usuario**, no por cómo está construido el HTML. Orden de preferencia:
+
+| # | Locator | Cuándo | Ejemplo |
+|---|---|---|---|
+| 1 | `getByRole(rol, { name })` | Botones, links, campos, títulos, diálogos, tablas. Es la primera opción. | `getByRole('button', { name: 'Purchase' })` |
+| 2 | `getByLabel(texto)` | Campos de formulario con `<label>`. | `getByLabel('Usuario')` |
+| 3 | `getByPlaceholder(texto)` | Campos sin label pero con placeholder. | `getByPlaceholder('Buscar')` |
+| 4 | `getByText(texto)` | Texto que no tiene rol (mensajes, párrafos). | `getByText('Sin resultados')` |
+| 5 | `getByTestId(id)` | Cuando el equipo de desarrollo agrega `data-testid`. Es el más estable si no hay nombre accesible. | `getByTestId('cart-total')` |
+| 6 | `locator(css)` | **Último recurso**, cuando nada de lo anterior sirve. Preferí un `#id` estable y evitá clases de estilo o posiciones. | `locator('#cartur')` |
+
+Reglas prácticas:
+
+- **Acotar con un contenedor** cuando un nombre se repite: `getByRole('navigation').getByRole('link', { name: 'Cart' })` distingue el link de la barra del botón "Add to cart". Lo mismo con `getByRole('dialog', { name: '...' })` para un formulario modal.
+- **`exact: true`** cuando un nombre es parte de otro (`'Samsung galaxy s7'` no debe coincidir con otro producto que lo contenga).
+- **Parametrizar** los elementos que se repiten (un producto, una fila, un link del menú) en vez de un locator por cada uno.
+- **No usar clases de estilo** (`.card-title`, `.btn-primary`) ni cadenas largas de CSS (`#tbodyid > div.row > div > a`): se rompen con cualquier rediseño. Una vez, además, `.card-title` apuntaba al `<h4>` que ocupa todo el ancho de la tarjeta y el click caía fuera del link en mobile.
+- Para descubrir el nombre accesible de un elemento: `await locator.ariaSnapshot()` o el Inspector (`npx playwright codegen <url>`).
 
 **Para agregar una página nueva:** creá los cuatro archivos con el mismo nombre (`<pagina>.locators.js`, `.actions.js`, `.task.js`, `.Steps.js`) y `features/<pagina>.feature`. `cucumber.json` los carga solos por glob, sin registrar nada.
 
@@ -174,7 +195,7 @@ Todas las variables se leen al ejecutar, así que funcionan tanto desde el entor
 
 ```bash
 npm test                        # todos los features; deja output/report.json
-npm run test:debug              # igual, con progreso en consola
+npm run test:debug              # igual, con progreso en consola (también deja datos de Allure)
 npm run test:local              # ventana visible, video y screenshots; genera el reporte
 npm run test:headless           # sin ventana, video y screenshots; genera el reporte
 npm run test:mobile             # MobileChrome (Pixel 5), headless; genera el reporte

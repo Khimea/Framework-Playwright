@@ -11,7 +11,9 @@ const getNameFile = async (scenario) => {
     const status = scenario.result ? scenario.result.status : '';
     // Windows no permite estos caracteres en nombres de archivo
     const safeName = scenarioName.replace(/[:\\/*?"<>|]/g, '-');
-    return `${getDate()}_${status}_${safeName}`;
+    // El pid evita que dos ejecuciones en paralelo (otro dispositivo, otro proceso) se pisen
+    // los archivos cuando coinciden en el mismo segundo.
+    return `${getDate()}_p${process.pid}_${status}_${safeName}`;
 };
 
 const getDate = () => {

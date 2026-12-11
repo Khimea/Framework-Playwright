@@ -19,7 +19,7 @@ When(/^Volver al (.*)$/, async function (name) {
 });
 
 When('Visualizar carrito', async function () {
-    await demoblaze.openCart();
+    await demoblaze.clickNavItem('Cart');
 });
 
 When('Crear orden de compra', async function () {

@@ -10,7 +10,7 @@ class actions {
     }
 
     async clickProduct(productName) {
-        await elements.cardProduct().filter({ hasText: productName }).click();
+        await elements.product(productName).click();
     }
 
     async addToCart() {
@@ -23,11 +23,7 @@ class actions {
     }
 
     async clickNavItem(name) {
-        await elements.homeNavBar().filter({ hasText: name }).click();
-    }
-
-    async openCart() {
-        await elements.btnCart().click();
+        await elements.navLink(name).click();
     }
 
     async placeOrder() {

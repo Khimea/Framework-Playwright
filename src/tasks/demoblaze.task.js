@@ -16,7 +16,7 @@ class DemoblazeTask extends actions {
     }
 
     async validatePurchase() {
-        await expect(elements.lblPurchaseResult()).toHaveText('Thank you for your purchase!');
+        await expect(elements.purchaseConfirmation()).toBeVisible();
     }
 }
 

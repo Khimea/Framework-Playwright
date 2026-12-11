@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "test": "cucumber-js features/*.feature --format=json:output/report.json",
-    "test:debug": "cucumber-js features/*.feature --format progress --format json:output/report.json",
+    "test:debug": "cucumber-js features/*.feature --format progress --format json:output/report.json --format allure-cucumberjs/reporter",
     "test:local": "cross-env HEADLESS=false VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
     "test:headless": "cross-env HEADLESS=true VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
     "test:mobile": "cross-env HEADLESS=true DEVICE=MobileChrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
