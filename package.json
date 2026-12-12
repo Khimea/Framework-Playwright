@@ -35,7 +35,7 @@
         "@cucumber/cucumber": "^13.3.0",
         "@eslint/js": "^10.0.1",
         "@playwright/test": "^1.50.1",
-        "@types/node": "^20.19.39",
+        "@types/node": "^26.6.11",
         "allure-commandline": "^2.33.0",
         "allure-cucumberjs": "^3.2.1",
         "cross-env": "^7.0.3",
