@@ -1,0 +1,50 @@
+name: Smoke on-pull-request
+
+# Humo rápido (solo @smoke, chromium) para PRs hacia main y ejecución manual.
+# Seguridad: en PRs los secrets no llegan, por eso acá NO se usa ANTHROPIC_API_KEY
+# y el self-healing queda apagado. Tampoco se publica nada a Pages.
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WEB_URL: https://www.demoblaze.com/
+      HEADLESS: true
+      HEALING: 'false'
+    steps:
+    - name: Checkout del código
+      uses: actions/checkout@v7
+
+    - name: Use Node.js 24
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24.x'
+        cache: npm
+
+    - name: Instalar dependencias
+      run: npm ci
+
+    - name: Instalar Playwright (chromium)
+      run: npx playwright install --with-deps chromium
+
+    - name: Crear carpeta de screenshots
+      run: mkdir -p output/screenshots
+
+    - name: Run smoke tests
+      run: npx cucumber-js features/*.feature --tags @smoke --retry 1 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log
+
+    - name: Guardar Reporte
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: smoke-reportes
+        path: ./output

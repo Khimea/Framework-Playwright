@@ -36,9 +36,15 @@ Before(async () => {
 
     // Si una acción abre un popup o pestaña nueva, la sesión pasa a esa página.
     session.getContext().on('page', async (popup) => {
-        await popup.waitForLoadState('load');
-        await popup.bringToFront();
-        session.setPage(popup);
+        try {
+            await popup.waitForLoadState('load');
+            // Páginas efímeras (p. ej. la en blanco que abre axe) se cierran solas: ignorarlas.
+            if (popup.isClosed()) return;
+            await popup.bringToFront();
+            session.setPage(popup);
+        } catch {
+            // El popup se cerró mientras cargaba: no hay nada a lo que cambiar.
+        }
     });
 });
 

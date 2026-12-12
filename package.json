@@ -10,6 +10,8 @@
         "test:local": "cross-env HEADLESS=false VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
         "test:headless": "cross-env HEADLESS=true VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
         "test:mobile": "cross-env HEADLESS=true DEVICE=MobileChrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
+        "test:smoke": "cucumber-js features/*.feature --tags @smoke --retry 1 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
+        "test:a11y": "cross-env A11Y_MODE=report cucumber-js features/*.feature --tags @a11y --format progress --format allure-cucumberjs/reporter:output/allure.log",
         "test:tag": "cucumber-js features/*.feature --tags",
         "generate-report": "node support/reporting/enrich.js output/allure-results && allure generate output/allure-results --clean -o output/allure-report",
         "lint": "eslint .",
@@ -32,6 +34,7 @@
     "author": "",
     "license": "MIT",
     "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
         "@cucumber/cucumber": "^13.3.0",
         "@eslint/js": "^10.0.1",
         "@playwright/test": "^1.50.1",

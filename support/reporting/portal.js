@@ -2,13 +2,25 @@
  * Portada de reportes: una página estática que resume el estado de cada
  * navegador de un vistazo y enlaza a su reporte Allure completo.
  *
- * Uso: node support/reporting/portal.js <carpeta-resultados> <carpeta-sitio>
+ * Uso: node support/reporting/portal.js <carpeta-resultados> <carpeta-sitio> [historial]
  *   <carpeta-resultados>/<navegador>-reportes/allure-results/*-result.json
  *   <carpeta-sitio>/index.html   (y <carpeta-sitio>/<navegador>/ con cada reporte)
+ *   [historial]  performance-history.json de corridas anteriores (opcional). Sin él, la
+ *                portada muestra las duraciones pero no marca escenarios lentos.
  */
 const fs = require('fs');
 const path = require('path');
 const { escapeHtml: esc } = require('./html');
+const {
+    readHistory,
+    loadAttempts,
+    scenarioFromAttempts,
+    detectSlow,
+    median,
+    MIN_SAMPLES,
+    SLOW_RATIO,
+    SLOW_MIN_DELTA_MS,
+} = require('./history');
 
 const BROWSER_ORDER = ['chromium', 'firefox', 'webkit'];
 // El nombre del navegador sale del nombre de una carpeta y termina en un href:
@@ -20,26 +32,18 @@ const ICONS = {
 };
 
 /**
- * Lee un JSON; devuelve null (con aviso) si está corrupto.
- * @param {string} file
- */
-const readJson = (file) => {
-    try {
-        return JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch (error) {
-        console.warn(
-            `Se omite ${path.basename(file)}: ${error instanceof Error ? error.message : error}`
-        );
-        return null;
-    }
-};
-
-/**
  * @typedef {{
  *   browser: string, total: number, passed: number, failed: number, broken: number,
  *   skipped: number, healed: number, flaky: number, durationMs: number,
- *   failures: Array<{ name: string, message: string }>, reportUrl: string
+ *   failures: Array<{ name: string, message: string }>, reportUrl: string,
+ *   scenarios: Scenario[], scenariosMs: number
  * }} BrowserSummary
+ */
+
+/**
+ * @typedef {import('./history').ScenarioRun & {
+ *   slow: boolean, medianMs: number | null, deltaMs: number | null, samples: number[]
+ * }} Scenario
  */
 
 /**
@@ -48,17 +52,11 @@ const readJson = (file) => {
  * cuando pasó después de haber fallado.
  * @param {string} resultsDir carpeta con los *-result.json
  * @param {string} browser
+ * @param {Record<string, number[]>} [history] duraciones previas por escenario
  * @returns {BrowserSummary}
  */
-const summarizeBrowser = (resultsDir, browser) => {
-    /** @type {Map<string, any[]>} */
-    const byTest = new Map();
-    for (const file of fs.readdirSync(resultsDir).filter((f) => f.endsWith('-result.json'))) {
-        const result = readJson(path.join(resultsDir, file));
-        if (!result) continue; // un resultado corrupto no debe tumbar la portada
-        const key = result.historyId || result.fullName || result.uuid;
-        byTest.set(key, [...(byTest.get(key) ?? []), result]);
-    }
+const summarizeBrowser = (resultsDir, browser, history = {}) => {
+    const byTest = loadAttempts(resultsDir); // un resultado corrupto se omite y no tumba la portada
 
     /** @type {BrowserSummary} */
     const summary = {
@@ -73,6 +71,8 @@ const summarizeBrowser = (resultsDir, browser) => {
         durationMs: 0,
         failures: [],
         reportUrl: `${encodeURIComponent(browser)}/`,
+        scenarios: [],
+        scenariosMs: 0,
     };
     let first = Infinity;
     let last = 0;
@@ -104,21 +104,35 @@ const summarizeBrowser = (resultsDir, browser) => {
                     .slice(0, 240),
             });
         }
+        // duración del intento final; solo los que pasaron se comparan con el historial
+        const run = scenarioFromAttempts(attempts, browser);
+        const samples = history[run.key] ?? [];
+        const verdict = run.status === 'passed' ? detectSlow(run.durationMs, samples) : null;
+        summary.scenarios.push({
+            ...run,
+            slow: verdict?.slow ?? false,
+            medianMs: verdict?.medianMs ?? null,
+            deltaMs: verdict?.deltaMs ?? null,
+            samples,
+        });
+        summary.scenariosMs += run.durationMs;
         for (const a of attempts) {
             if (a.start) first = Math.min(first, a.start);
             if (a.stop) last = Math.max(last, a.stop);
         }
     }
     summary.durationMs = last > first ? last - first : 0;
+    summary.scenarios.sort((a, b) => b.durationMs - a.durationMs || a.name.localeCompare(b.name));
     return summary;
 };
 
 /**
  * Busca los navegadores que dejaron resultados en <root>/<navegador>-reportes/allure-results.
  * @param {string} root
+ * @param {Record<string, number[]>} [history]
  * @returns {BrowserSummary[]}
  */
-const collect = (root) => {
+const collect = (root, history = {}) => {
     if (!fs.existsSync(root)) return [];
     return fs
         .readdirSync(root)
@@ -127,7 +141,8 @@ const collect = (root) => {
         .map((b) =>
             summarizeBrowser(
                 path.join(root, `${b}-reportes`, 'allure-results'),
-                /** @type {string} */ (b)
+                /** @type {string} */ (b),
+                history
             )
         )
         .sort((a, b) => {
@@ -146,6 +161,40 @@ const formatDuration = (ms) => {
     return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 };
 
+/**
+ * Duración de un escenario con precisión de décimas (la de la corrida usa segundos).
+ * @param {number} ms
+ */
+const formatMs = (ms) => {
+    if (!Number.isFinite(ms) || ms < 0) return '—';
+    if (ms < 1000) return `${Math.round(ms)} ms`;
+    if (ms < 60_000) return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+    const s = Math.round(ms / 1000);
+    return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+};
+
+/**
+ * Mini gráfico de tendencia: SVG inline, sin librerías. Devuelve '' si hay pocas muestras.
+ * @param {number[]} samples duraciones previas
+ * @param {number} current duración de esta corrida
+ */
+const renderSparkline = (samples, current) => {
+    if (samples.length < 2) return '';
+    const points = [...samples, current];
+    const max = Math.max(...points);
+    const min = Math.min(...points);
+    const span = max - min || 1;
+    const w = 96;
+    const h = 24;
+    const xy = points.map((v, i) => [
+        (2 + (i / (points.length - 1)) * (w - 4)).toFixed(1),
+        (h - 3 - ((v - min) / span) * (h - 6)).toFixed(1),
+    ]);
+    const last = xy[xy.length - 1];
+    const label = `Tendencia de ${points.length} ejecuciones: mediana ${formatMs(/** @type {number} */ (median(samples)))}, última ${formatMs(current)}`;
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"><polyline points="${xy.map((p) => p.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.5" fill="currentColor"/></svg>`;
+};
+
 /** @param {number} n @param {string} one @param {string} many */
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -162,6 +211,40 @@ const readMeta = (env) => {
                 ? `${server}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
                 : '',
     };
+};
+
+/** @param {BrowserSummary} b */
+const renderPerf = (b) => {
+    if (!b.scenarios?.length) return '';
+    const slowCount = b.scenarios.filter((sc) => sc.slow).length;
+    const items = b.scenarios
+        .map((sc) => {
+            const delta =
+                sc.slow && sc.deltaMs !== null
+                    ? `<span class="slow">lento +${esc(formatMs(sc.deltaMs))}</span>`
+                    : '';
+            const retry =
+                sc.attempts > 1
+                    ? `<span class="retry">${esc(plural(sc.attempts, 'intento', 'intentos'))}</span>`
+                    : '';
+            const vs =
+                sc.medianMs !== null
+                    ? `<span class="median">mediana ${esc(formatMs(sc.medianMs))}</span>`
+                    : '';
+            return `<li${sc.slow ? ' class="is-slow"' : ''}>
+        <span class="sc-name">${esc(sc.name)}${sc.device ? ` <span class="tag">${esc(sc.device)}</span>` : ''}</span>
+        <span class="sc-meta">${delta}${retry}${vs}</span>
+        <span class="sc-trend">${renderSparkline(sc.samples, sc.durationMs)}</span>
+        <span class="sc-time num">${esc(formatMs(sc.durationMs))}</span>
+      </li>`;
+        })
+        .join('\n      ');
+    return `<div class="perf">
+      <div class="perf-head"><h3>${esc(b.browser)}</h3><span class="perf-total num">${esc(formatMs(b.scenariosMs))} en total${slowCount ? ` · <span class="slow">${esc(plural(slowCount, 'lento', 'lentos'))}</span>` : ''}</span></div>
+      <ol class="perf-list" aria-label="Escenarios de ${esc(b.browser)} por duración">
+      ${items}
+      </ol>
+    </div>`;
 };
 
 /**
@@ -237,6 +320,14 @@ const renderPortal = (browsers, meta, now = new Date()) => {
 </div>`
         : '';
 
+    const perf = browsers.some((b) => b.scenarios?.length)
+        ? `<section id="performance" aria-labelledby="perf-title">
+    <h2 id="perf-title">Duración por escenario</h2>
+    <p class="perf-note">De más lento a más rápido. Un escenario se marca <strong>lento</strong> si supera ${SLOW_RATIO}× la mediana de sus últimas ejecuciones y la diferencia pasa los ${SLOW_MIN_DELTA_MS / 1000} s (hacen falta ${MIN_SAMPLES} ejecuciones previas).</p>
+    ${browsers.map(renderPerf).join('\n    ')}
+  </section>`
+        : '';
+
     const metaBits = [
         meta.repo && esc(meta.repo),
         meta.runNumber && `run #${esc(meta.runNumber)}`,
@@ -287,6 +378,7 @@ ${rows}
     ${failures}
     ${heal}
   </section>
+  ${perf}
 </main>
 <footer><div class="wrap"><span>Generado por el workflow de regresión</span>${meta.runUrl ? `<a href="${esc(meta.runUrl)}">Ver el run en GitHub Actions</a>` : ''}</div></footer>
 </body>
@@ -295,8 +387,8 @@ ${rows}
 };
 
 if (require.main === module) {
-    const [resultsRoot = 'results', siteDir = 'site'] = process.argv.slice(2);
-    const browsers = collect(resultsRoot);
+    const [resultsRoot = 'results', siteDir = 'site', historyFile] = process.argv.slice(2);
+    const browsers = collect(resultsRoot, readHistory(historyFile));
     fs.mkdirSync(siteDir, { recursive: true });
     fs.writeFileSync(
         path.join(siteDir, 'index.html'),
@@ -307,4 +399,12 @@ if (require.main === module) {
     );
 }
 
-module.exports = { summarizeBrowser, collect, renderPortal, readMeta, formatDuration };
+module.exports = {
+    summarizeBrowser,
+    collect,
+    renderPortal,
+    readMeta,
+    formatDuration,
+    formatMs,
+    renderSparkline,
+};

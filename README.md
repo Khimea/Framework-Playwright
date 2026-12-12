@@ -219,10 +219,23 @@ npm run test:local              # ventana visible, video y screenshots; genera e
 npm run test:headless           # sin ventana, video y screenshots; genera el reporte
 npm run test:mobile             # MobileChrome (Pixel 5), headless; genera el reporte
 npm run test:responsive         # escritorio con viewport 390x844; genera el reporte
+npm run test:smoke              # solo @smoke: los escenarios críticos, rápido
+npm run test:a11y               # solo @a11y: chequeo de accesibilidad
 npm run test:tag -- "@smoke"    # solo escenarios con ese tag
 npm run test:parallel           # 3 workers en paralelo (cada uno es un proceso aparte)
 npm run test:ci                 # como CI: reintenta 1 vez un escenario que falle
 ```
+
+### Smoke y regresión (`@smoke` / `@regression`)
+
+Todos los features llevan `@regression`. Los escenarios críticos llevan además `@smoke` (a nivel de escenario): hoy el catálogo básico y el flujo completo de compra. Es el subconjunto que responde "¿está en pie lo esencial?" en segundos.
+
+| Qué corre | Cuándo | Cómo |
+|---|---|---|
+| `@smoke` | en cada pull request hacia `main` (`on-Smoke.yml`) y a mano | `npm run test:smoke` |
+| `@regression` (todo) | en cada push a `main` | `npm run test:ci` |
+
+El workflow de smoke no recibe secrets y corre con el healing apagado, porque los pull requests desde forks no tienen acceso a ellos. No publica en Pages. Para sumar un escenario al smoke, ponele `@smoke` encima del `Scenario`; mantené el conjunto corto.
 
 ## Pruebas mobile y responsive
 
@@ -379,6 +392,30 @@ traces/             trazas de escenarios fallidos (TRACE=true)
 
 En un paso fallido el hook adjunta la captura al propio paso, además de la de fin de escenario.
 
+## Accesibilidad (axe-core)
+
+Un step reutilizable analiza la página activa con [axe-core](https://github.com/dequelabs/axe-core) (reglas WCAG 2.0 A y AA) y adjunta el resultado al escenario en Allure: un JSON y una tabla con la regla, el impacto, la ayuda y los selectores de los nodos afectados.
+
+```gherkin
+@a11y @epic:Accesibilidad @severity:minor
+Scenario: La home no tiene violaciones de accesibilidad
+  Given Dirigirse a demoblaze website
+  Then La página no tiene violaciones de accesibilidad
+```
+
+| Variable | Valores | Qué hace |
+|---|---|---|
+| `A11Y_MODE` | `report` (por defecto) \| `strict` | `report` adjunta el resultado y **no falla**. `strict` falla si hay violaciones a partir del umbral. |
+| `A11Y_FAIL_IMPACT` | `minor` \| `moderate` \| `serious` (por defecto) \| `critical` | Impacto mínimo que hace fallar en `strict`. |
+
+También existe `Then La página no tiene violaciones de accesibilidad de impacto "critical"`, que falla siempre (sin importar `A11Y_MODE`) si hay violaciones de ese impacto o mayor.
+
+**Qué tener en cuenta:**
+- axe detecta solo una parte de los problemas de accesibilidad (se suele citar entre el 30 % y el 40 %). No reemplaza una revisión manual.
+- Demoblaze tiene hoy tres reglas con violaciones: `color-contrast` (18 nodos), `link-name` (9) e `image-alt` (2, crítica). Por eso el modo por defecto es `report`: así un sitio con deuda previa no deja todo en rojo. Subí a `strict` cuando el sitio esté limpio o fijá el umbral.
+- Esperá a que la página termine de cargar antes de analizar (por ejemplo, validando que el catálogo muestre un producto): si analizás a medias, el resultado cambia de una corrida a otra.
+- El chequeo se puede poner en cualquier punto de un flujo: la sesión sigue apuntando a tu página (axe abre una página en blanco que el framework ignora).
+
 ## Calidad de código
 
 ```bash
@@ -401,6 +438,7 @@ npm run test:unit     # tests del framework (node:test), sin navegador
 |---|---|---|
 | `quality.yml` | push a `main` y pull requests | Lint, formato, typecheck y tests del framework. Falla antes de abrir navegadores. |
 | `on-Push-Regression.yml` | push a `main` | Corre en chromium, firefox y webkit, sube la evidencia y publica el reporte Allure en GitHub Pages. |
+| `on-Smoke.yml` | pull requests hacia `main` y manual | Solo `@smoke`, en chromium. Sin secrets y con el healing apagado. |
 | `on-Dispatch.yml` | manual | Elegís dispositivo, video y capturas. |
 | `on-Dispatch_AllBrowsers.yml` | manual | Todos los navegadores. |
 | `on-Dispatch_Mobile.yml` | manual | MobileChrome / MobileSafari. |
@@ -408,6 +446,7 @@ npm run test:unit     # tests del framework (node:test), sin navegador
 - **Evidencia aunque falle:** el reporte, las capturas y los videos se suben siempre, incluso si los tests fallan.
 - **Portada y reportes en Pages:** cada push publica en `https://<usuario>.github.io/<repositorio>/` una **portada** con el estado de los tres navegadores de un vistazo y, debajo, un reporte Allure completo por navegador (`chromium/`, `firefox/`, `webkit/`) con el historial de corridas anteriores. Requiere Pages habilitado con la fuente "GitHub Actions".
 - **La portada** (`support/reporting/portal.js`) es una página estática generada a partir de los resultados: escenarios pasados y fallados, curados por self-healing, intermitentes (pasaron tras un reintento), duración, el motivo de cada fallo y el link al run. Si hay fallos, el botón principal lleva al reporte del primer navegador que falló. Soporta modo oscuro y claro, respeta `prefers-reduced-motion` y no usa JavaScript. Para probarla en local: `node support/reporting/portal.js <carpeta-con-<navegador>-reportes> <salida>`.
+- **Duración por escenario y tendencia:** la portada lista, por navegador, cada escenario con su duración (la del intento final; si hubo reintentos lo indica), ordenados del más lento al más rápido, y el total. Cada corrida guarda las últimas 20 duraciones de cada escenario en `performance-history.json`, publicado junto al sitio y recuperado en la corrida siguiente. Un escenario se marca **lento** si supera 1,5 veces la mediana de su historial y además la diferencia pasa los 3 s (hacen falta 3 ejecuciones previas; sin historial no hay marcas). La marca es texto ("lento +X s"), no solo color, y se acompaña de un mini gráfico de tendencia. Solo cuentan los escenarios que pasaron, para que un timeout no distorsione la mediana. Si renombrás un escenario, arranca historial nuevo. Los umbrales son constantes en `support/reporting/history.js`. Para probarlo en local: `node support/reporting/portal.js <resultados> <salida> [historial-previo.json]` y `node support/reporting/history.js <resultados> <historial-previo.json> <historial-nuevo.json>`.
 - **Qué se publica y quién lo ve:** el sitio de Pages incluye el reporte Allure completo: nombres de escenarios, mensajes de error, capturas de pantalla, videos adjuntos, URLs, el commit y el nombre del equipo que corrió (labels `host` y `thread`). En un repositorio público, ese sitio es público. Está bien para una app de demostración como Demoblaze; si probás una aplicación con datos sensibles, no publiques en Pages: usá un repositorio privado con Pages restringido, o dejá solo los artefactos del run.
 - **Dependabot:** `.github/dependabot.yml` abre PRs semanales para actualizar las actions y las dependencias de npm, así los workflows no quedan desactualizados.
 

@@ -117,7 +117,11 @@ jobs:
           node support/reporting/enrich.js "$src" --keep-metadata
           npx allure generate "$src" --clean -o "site/${b}"
         done
-        node support/reporting/portal.js results site
+        # Historial de duraciones: el del sitio anterior alimenta las marcas de lentitud
+        # y el nuevo se publica para la próxima corrida.
+        curl -fsSL "${base}/performance-history.json" -o performance-history.prev.json || rm -f performance-history.prev.json
+        node support/reporting/portal.js results site performance-history.prev.json
+        node support/reporting/history.js results performance-history.prev.json site/performance-history.json
 
     - name: Configurar Pages
       uses: actions/configure-pages@v6
