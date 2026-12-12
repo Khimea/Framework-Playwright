@@ -138,7 +138,7 @@ Reglas prácticas:
 - **No usar clases de estilo** (`.card-title`, `.btn-primary`) ni cadenas largas de CSS (`#tbodyid > div.row > div > a`): se rompen con cualquier rediseño. Una vez, además, `.card-title` apuntaba al `<h4>` que ocupa todo el ancho de la tarjeta y el click caía fuera del link en mobile.
 - Para descubrir el nombre accesible de un elemento: `await locator.ariaSnapshot()` o el Inspector (`npx playwright codegen <url>`).
 
-**Para agregar una página nueva:** creá los cuatro archivos con el mismo nombre (`<pagina>.locators.js`, `.actions.js`, `.task.js`, `.Steps.js`) y `features/<pagina>.feature`. `cucumber.json` los carga solos por glob, sin registrar nada.
+**Para agregar una página nueva:** creá los cuatro archivos con el mismo nombre (`<pagina>.locators.js`, `.actions.js`, `.task.js`, `.Steps.js`) y `features/<pagina>.feature`. `cucumber.js` los carga solos por glob, sin registrar nada.
 
 ## Páginas del proyecto
 
@@ -169,12 +169,14 @@ support/
   browser.Config.js   lanza el navegador y arma el contexto según las variables de entorno
   utils.js            screenshots, videos, trazas
   expect.js           expect de Playwright con timeout propio (EXPECT_TIMEOUT)
-  __tests__/          tests del framework (resolución de DEVICE/VIEWPORT, sesión)
-cucumber.json         carga automática de support, steps, locators, actions y tasks; reporter Allure
+  healing/            self-healing de locators (config, proveedor, validación, apply, resumen)
+  reporting/          enriquecimiento de Allure (enrich.js) y portada de reportes (portal.js, portal.css)
+  __tests__/          tests del framework (DEVICE/VIEWPORT, sesión, healing, reportes)
+cucumber.js           carga automática de support, steps, locators, actions y tasks; reporter Allure
 playwright.config.js  solo se usa para tomar dispositivos/viewports por nombre de proyecto
 ```
 
-Alias de módulos (definidos en `package.json` y `jsconfig.json`; este último da el autocompletado y la navegación en el editor): `@locators`, `@actions`, `@tasks`, `@steps`, `@utils`, `@session`, `@expect`, `@data`.
+Alias de módulos (definidos en `package.json` y `jsconfig.json`; este último da el autocompletado y la navegación en el editor): `@locators`, `@actions`, `@tasks`, `@steps`, `@utils`, `@session`, `@expect`, `@healing`, `@data`.
 
 ### La sesión (`support/session.js`)
 
@@ -333,6 +335,37 @@ npx allure open output/allure-report  # lo sirve en un servidor local
 
 `test:local`, `test:headless` y `test:mobile` ya encadenan `generate-report`. `npm test` solo deja los datos crudos.
 
+### Qué agrega el framework al reporte
+
+`generate-report` primero corre `support/reporting/enrich.js`, que enriquece los resultados antes de que Allure los convierta en HTML:
+
+| Qué | Dónde se ve | Cómo |
+|---|---|---|
+| **Ambiente de la corrida** (navegador, dispositivo, viewport, URL, versiones de Node, Playwright y Cucumber, commit, rama, estado del self-healing) | Pestaña *Overview* → Environment | `environment.properties`. El navegador y el dispositivo salen de los propios resultados, no del entorno del paso que genera el reporte. |
+| **Quién lo ejecutó**, con link al run de CI | *Overview* → Executors | `executor.json` (GitHub Actions o ejecución local). |
+| **Categorías de fallos** | Pestaña *Categories* | `categories.json` clasifica cada fallo: *Locator curado (revisar)*, *Locator roto o ambiguo*, *Aserción fallida*, *Red o timeout*, *Configuración o entorno*, y al final los *Defectos del producto/test* de Allure. Gana la primera que coincide. |
+| **Parámetros por escenario** (Navegador, Dispositivo, Viewport) | Detalle de cada test | Los hooks publican `ALLURE_LABEL_*` y el generador los pasa a parámetros. |
+| **Agrupación por epic, story y severity** | Pestaña *Behaviors* y filtros | Tags de Gherkin, ver abajo. |
+| **Evidencia de self-healing** | Tag `self-healed` y adjunto HTML en el step que se curó | Muestra el locator roto, el curado, el código sugerido y el motivo del modelo. |
+
+**Etiquetas de Gherkin que Allure entiende** (se declaran en `cucumber.js`):
+
+```gherkin
+@epic:Compras @severity:blocker
+Feature: Compra - Flujo completo de compra
+```
+
+| Tag | Etiqueta de Allure |
+|---|---|
+| `@epic:<valor>` | `epic` |
+| `@story:<valor>` | `story` |
+| `@severity:<blocker\|critical\|normal\|minor\|trivial>` | `severity` |
+| `@owner:<valor>` | `owner` |
+
+Los tags no llevan espacios: usá guiones (`@story:Flujo-completo`). Los demás tags (`@smoke`, `@regression`) siguen apareciendo como tags normales.
+
+**Por qué los datos del reporte no se registran desde un hook:** dentro de un hook `Before` o `After`, Allure asocia lo que registrás al hook y no al test. Por eso el self-healing anota el reporte desde la acción (que corre dentro de un step) y el navegador y el dispositivo viajan como variables `ALLURE_LABEL_*`.
+
 Qué queda en `output/`:
 
 ```
@@ -373,7 +406,8 @@ npm run test:unit     # tests del framework (node:test), sin navegador
 | `on-Dispatch_Mobile.yml` | manual | MobileChrome / MobileSafari. |
 
 - **Evidencia aunque falle:** el reporte, las capturas y los videos se suben siempre, incluso si los tests fallan.
-- **Reporte en Pages:** cada push publica un reporte Allure por navegador en `https://<usuario>.github.io/<repositorio>/` (`chromium/`, `firefox/`, `webkit/`), con el historial de corridas anteriores. Requiere Pages habilitado con la fuente "GitHub Actions".
+- **Portada y reportes en Pages:** cada push publica en `https://<usuario>.github.io/<repositorio>/` una **portada** con el estado de los tres navegadores de un vistazo y, debajo, un reporte Allure completo por navegador (`chromium/`, `firefox/`, `webkit/`) con el historial de corridas anteriores. Requiere Pages habilitado con la fuente "GitHub Actions".
+- **La portada** (`support/reporting/portal.js`) es una página estática generada a partir de los resultados: escenarios pasados y fallados, curados por self-healing, intermitentes (pasaron tras un reintento), duración, el motivo de cada fallo y el link al run. Si hay fallos, el botón principal lleva al reporte del primer navegador que falló. Soporta modo oscuro y claro, respeta `prefers-reduced-motion` y no usa JavaScript. Para probarla en local: `node support/reporting/portal.js <carpeta-con-<navegador>-reportes> <salida>`.
 - **Dependabot:** `.github/dependabot.yml` abre PRs semanales para actualizar las actions y las dependencias de npm, así los workflows no quedan desactualizados.
 
 Los workflows definen `WEB_URL` en su bloque `env`, porque `.env` no se versiona. Para apuntar a otro ambiente, cambiá ese valor en el YAML o usá una variable del repositorio.

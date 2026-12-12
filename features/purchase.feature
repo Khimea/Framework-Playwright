@@ -1,4 +1,4 @@
-@regression
+@regression @epic:Compras @severity:blocker
 Feature: Compra - Flujo completo de compra
 
     Como usuario de la tienda

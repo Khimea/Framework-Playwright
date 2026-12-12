@@ -1,0 +1,288 @@
+/**
+ * Portada de reportes: una página estática que resume el estado de cada
+ * navegador de un vistazo y enlaza a su reporte Allure completo.
+ *
+ * Uso: node support/reporting/portal.js <carpeta-resultados> <carpeta-sitio>
+ *   <carpeta-resultados>/<navegador>-reportes/allure-results/*-result.json
+ *   <carpeta-sitio>/index.html   (y <carpeta-sitio>/<navegador>/ con cada reporte)
+ */
+const fs = require('fs');
+const path = require('path');
+const { escapeHtml: esc } = require('./html');
+
+const BROWSER_ORDER = ['chromium', 'firefox', 'webkit'];
+const ICONS = {
+    pass: '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 10.5l4 4 8-9"/></svg>',
+    fail: '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M5 5l10 10M15 5L5 15"/></svg>',
+};
+
+/**
+ * @typedef {{
+ *   browser: string, total: number, passed: number, failed: number, broken: number,
+ *   skipped: number, healed: number, flaky: number, durationMs: number,
+ *   failures: Array<{ name: string, message: string }>, reportUrl: string
+ * }} BrowserSummary
+ */
+
+/**
+ * Resume los resultados de Allure de un navegador. Si un escenario se reintentó
+ * (mismo historyId), cuenta el último intento y marca el escenario como flaky
+ * cuando pasó después de haber fallado.
+ * @param {string} resultsDir carpeta con los *-result.json
+ * @param {string} browser
+ * @returns {BrowserSummary}
+ */
+const summarizeBrowser = (resultsDir, browser) => {
+    /** @type {Map<string, any[]>} */
+    const byTest = new Map();
+    for (const file of fs.readdirSync(resultsDir).filter((f) => f.endsWith('-result.json'))) {
+        const result = JSON.parse(fs.readFileSync(path.join(resultsDir, file), 'utf8'));
+        const key = result.historyId || result.fullName || result.uuid;
+        byTest.set(key, [...(byTest.get(key) ?? []), result]);
+    }
+
+    /** @type {BrowserSummary} */
+    const summary = {
+        browser,
+        total: 0,
+        passed: 0,
+        failed: 0,
+        broken: 0,
+        skipped: 0,
+        healed: 0,
+        flaky: 0,
+        durationMs: 0,
+        failures: [],
+        reportUrl: `${browser}/`,
+    };
+    let first = Infinity;
+    let last = 0;
+
+    for (const attempts of byTest.values()) {
+        attempts.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+        const final = attempts[attempts.length - 1];
+        summary.total++;
+        const status = ['passed', 'failed', 'broken', 'skipped'].includes(final.status)
+            ? final.status
+            : 'broken';
+        summary[/** @type {'passed'|'failed'|'broken'|'skipped'} */ (status)]++;
+        if (status === 'passed' && attempts.length > 1) summary.flaky++;
+        if (
+            final.labels?.some(
+                (/** @type {any} */ l) => l.name === 'tag' && l.value === 'self-healed'
+            )
+        ) {
+            summary.healed++;
+        }
+        if (status === 'failed' || status === 'broken') {
+            summary.failures.push({
+                name: final.name,
+                message: String(final.statusDetails?.message ?? '')
+                    .split('\n')[0]
+                    .slice(0, 240),
+            });
+        }
+        for (const a of attempts) {
+            if (a.start) first = Math.min(first, a.start);
+            if (a.stop) last = Math.max(last, a.stop);
+        }
+    }
+    summary.durationMs = last > first ? last - first : 0;
+    return summary;
+};
+
+/**
+ * Busca los navegadores que dejaron resultados en <root>/<navegador>-reportes/allure-results.
+ * @param {string} root
+ * @returns {BrowserSummary[]}
+ */
+const collect = (root) => {
+    if (!fs.existsSync(root)) return [];
+    return fs
+        .readdirSync(root)
+        .map((dir) => /^(.+)-reportes$/.exec(dir)?.[1])
+        .filter((b) => b && fs.existsSync(path.join(root, `${b}-reportes`, 'allure-results')))
+        .map((b) =>
+            summarizeBrowser(
+                path.join(root, `${b}-reportes`, 'allure-results'),
+                /** @type {string} */ (b)
+            )
+        )
+        .sort((a, b) => {
+            const ia = BROWSER_ORDER.indexOf(a.browser);
+            const ib = BROWSER_ORDER.indexOf(b.browser);
+            return (
+                (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.browser.localeCompare(b.browser)
+            );
+        });
+};
+
+/** @param {number} ms */
+const formatDuration = (ms) => {
+    if (!ms) return '—';
+    const s = Math.round(ms / 1000);
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+};
+
+/** @param {number} n @param {string} one @param {string} many */
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** @param {NodeJS.ProcessEnv} env */
+const readMeta = (env) => {
+    const server = env.GITHUB_SERVER_URL || 'https://github.com';
+    return {
+        repo: env.GITHUB_REPOSITORY || '',
+        commit: (env.GITHUB_SHA || '').slice(0, 7),
+        branch: env.GITHUB_REF_NAME || '',
+        runNumber: env.GITHUB_RUN_NUMBER || '',
+        runUrl:
+            env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID
+                ? `${server}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
+                : '',
+    };
+};
+
+/**
+ * @param {BrowserSummary[]} browsers
+ * @param {ReturnType<typeof readMeta>} meta
+ * @param {Date} [now]
+ */
+const renderPortal = (browsers, meta, now = new Date()) => {
+    const css = fs.readFileSync(path.join(__dirname, 'portal.css'), 'utf8');
+    const total = browsers.reduce((n, b) => n + b.total, 0);
+    const passed = browsers.reduce((n, b) => n + b.passed, 0);
+    const bad = browsers.filter((b) => b.failed + b.broken > 0);
+    const healed = browsers.reduce((n, b) => n + b.healed, 0);
+    const flaky = browsers.reduce((n, b) => n + b.flaky, 0);
+    const state = total === 0 ? 'none' : bad.length > 0 ? 'fail' : 'pass';
+
+    const failedScenarios = browsers.reduce((n, b) => n + b.failed + b.broken, 0);
+    const headline =
+        state === 'none'
+            ? 'Sin resultados'
+            : state === 'pass'
+              ? 'Todo en verde'
+              : `${plural(failedScenarios, 'fallo', 'fallos')} en ${plural(bad.length, 'navegador', 'navegadores')}`;
+    const lede =
+        state === 'none'
+            ? 'Todavía no hay resultados para mostrar. Cuando corra la regresión van a aparecer acá.'
+            : `${plural(total, 'escenario ejecutado', 'escenarios ejecutados')} en ${plural(browsers.length, 'navegador', 'navegadores')}` +
+              `${healed ? `, ${plural(healed, 'curado', 'curados')} por self-healing` : ''}` +
+              `${flaky ? `, ${plural(flaky, 'intermitente', 'intermitentes')}` : ''}.`;
+
+    const target = bad[0] ?? browsers[0];
+    const cta = target
+        ? `<a class="cta" href="${esc(target.reportUrl)}">${esc(state === 'fail' ? `Ver los fallos en ${target.browser}` : `Abrir el reporte de ${target.browser}`)} <span aria-hidden="true">→</span></a>`
+        : '';
+
+    const rows = browsers
+        .map((b) => {
+            const ok = b.failed + b.broken === 0;
+            const pct = (/** @type {number} */ n) =>
+                b.total ? ((n / b.total) * 100).toFixed(2) : '0';
+            return `<tr>
+  <td data-label="Navegador"><span class="browser">${esc(b.browser)}</span></td>
+  <td data-label="Resultado"><span class="state ${ok ? 'pass' : 'fail'}">${ok ? ICONS.pass : ICONS.fail}${ok ? 'Pasó' : 'Falló'}</span></td>
+  <td data-label="Escenarios"><div class="count"><span class="num">${b.passed}/${b.total}</span><div class="bar" aria-hidden="true"><i class="p" style="width:${pct(b.passed)}%"></i><i class="f" style="width:${pct(b.failed + b.broken)}%"></i><i class="s" style="width:${pct(b.skipped)}%"></i></div></div></td>
+  <td data-label="Curados" class="num">${b.healed}</td>
+  <td data-label="Intermitentes" class="num">${b.flaky}</td>
+  <td data-label="Duración" class="num">${esc(formatDuration(b.durationMs))}</td>
+  <td data-label="Reporte"><a class="open" href="${esc(b.reportUrl)}">Abrir<span class="visually-hidden"> el reporte de ${esc(b.browser)}</span><span aria-hidden="true">→</span></a></td>
+</tr>`;
+        })
+        .join('\n');
+
+    const failures = bad.length
+        ? `<div class="callout fail">
+  <h2>Escenarios con fallos</h2>
+  ${bad
+      .flatMap((b) =>
+          b.failures.map(
+              (f) => `<details>
+    <summary>${esc(f.name)} <span class="tag">${esc(b.browser)}</span></summary>
+    <pre>${esc(f.message || 'Sin mensaje de error')}</pre>
+  </details>`
+          )
+      )
+      .join('\n  ')}
+</div>`
+        : '';
+
+    const heal = healed
+        ? `<div class="callout">
+  <h2>Self-healing</h2>
+  <p>${plural(healed, 'escenario pasó', 'escenarios pasaron')} gracias a un locator curado por el modelo. Un heal puede ocultar un bug real: filtrá por el tag <code>self-healed</code> en el reporte y revisá cada cambio.</p>
+</div>`
+        : '';
+
+    const metaBits = [
+        meta.repo && esc(meta.repo),
+        meta.runNumber && `run #${esc(meta.runNumber)}`,
+        meta.branch && esc(meta.branch),
+        meta.commit && esc(meta.commit),
+    ].filter(Boolean);
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Estado de las pruebas · Framework-Playwright</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600&display=swap">
+<style>
+${css}
+</style>
+</head>
+<body>
+<a class="skip" href="#browsers">Saltar a los resultados</a>
+<header class="top"><div class="wrap"><span class="brand">framework-playwright</span><span>${metaBits.join(' · ') || 'ejecución local'}</span></div></header>
+<main class="wrap">
+  <div class="hero" data-state="${state}">
+    <div>
+      <p class="eyebrow">Regresión · ${esc(now.toISOString().slice(0, 16).replace('T', ' '))} UTC</p>
+      <h1>${esc(headline)}</h1>
+      <p class="lede">${esc(lede)}</p>
+      ${cta}
+    </div>
+    <p class="figure" role="img" aria-label="${passed} de ${total} escenarios pasaron"><span class="big">${passed}</span><span class="of">de ${total} escenarios pasaron</span></p>
+  </div>
+  <section id="browsers" aria-labelledby="browsers-title">
+    <h2 id="browsers-title">Por navegador</h2>
+    ${
+        browsers.length
+            ? `<table>
+      <caption class="visually-hidden">Resultados de la regresión por navegador</caption>
+      <thead><tr><th scope="col">Navegador</th><th scope="col">Resultado</th><th scope="col">Escenarios</th><th scope="col">Curados</th><th scope="col">Intermitentes</th><th scope="col">Duración</th><th scope="col">Reporte</th></tr></thead>
+      <tbody>
+${rows}
+      </tbody>
+    </table>`
+            : '<p class="empty">No se encontraron resultados de ningún navegador.</p>'
+    }
+    ${failures}
+    ${heal}
+  </section>
+</main>
+<footer><div class="wrap"><span>Generado por el workflow de regresión</span>${meta.runUrl ? `<a href="${esc(meta.runUrl)}">Ver el run en GitHub Actions</a>` : ''}</div></footer>
+</body>
+</html>
+`;
+};
+
+if (require.main === module) {
+    const [resultsRoot = 'results', siteDir = 'site'] = process.argv.slice(2);
+    const browsers = collect(resultsRoot);
+    fs.mkdirSync(siteDir, { recursive: true });
+    fs.writeFileSync(
+        path.join(siteDir, 'index.html'),
+        renderPortal(browsers, readMeta(process.env))
+    );
+    console.log(
+        `Portada generada en ${path.join(siteDir, 'index.html')} (${browsers.length} navegador(es))`
+    );
+}
+
+module.exports = { summarizeBrowser, collect, renderPortal, readMeta, formatDuration };

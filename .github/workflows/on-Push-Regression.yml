@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       WEB_URL: https://www.demoblaze.com/
+      HEALING: ${{ vars.HEALING || 'false' }}
+      HEALING_FAIL_ON_HEAL: ${{ vars.HEALING_FAIL_ON_HEAL || 'false' }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
     - name: Checkout del código
       uses: actions/checkout@v7
@@ -31,10 +34,6 @@ jobs:
 
     - name: Run Playwright tests
       run: npx cross-env HEADLESS=true BROWSER_TYPE=${{ matrix.browser }} VIDEO=true SCREENSHOT=true npm run test:ci
-      env:
-        HEALING: ${{ vars.HEALING || 'false' }}
-        HEALING_FAIL_ON_HEAL: ${{ vars.HEALING_FAIL_ON_HEAL || 'false' }}
-        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
     - name: Resumen de self-healing
       if: ${{ !cancelled() }}
@@ -107,7 +106,6 @@ jobs:
         repo="${GITHUB_REPOSITORY#*/}"
         base="https://${owner}.github.io/${repo}"
         mkdir -p site
-        links=""
         for b in chromium firefox webkit; do
           src="results/${b}-reportes/allure-results"
           [ -d "$src" ] || continue
@@ -115,10 +113,10 @@ jobs:
           for f in history.json history-trend.json duration-trend.json categories-trend.json retry-trend.json; do
             curl -fsSL "${base}/${b}/history/${f}" -o "$src/history/${f}" || rm -f "$src/history/${f}"
           done
+          node support/reporting/enrich.js "$src" --keep-metadata
           npx allure generate "$src" --clean -o "site/${b}"
-          links="${links}<li><a href=\"${b}/\">${b}</a></li>"
         done
-        printf '<!doctype html><meta charset="utf-8"><title>Reportes Allure</title><h1>Reportes Allure</h1><ul>%s</ul>' "$links" > site/index.html
+        node support/reporting/portal.js results site
 
     - name: Configurar Pages
       uses: actions/configure-pages@v6

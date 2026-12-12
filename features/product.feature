@@ -1,4 +1,4 @@
-@regression
+@regression @epic:Producto @severity:critical
 Feature: Producto - Detalle y alta en el carro
 
     Como usuario de la tienda

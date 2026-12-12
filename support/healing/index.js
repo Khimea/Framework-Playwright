@@ -12,6 +12,7 @@ const { readConfig } = require('./config');
 const { askModel } = require('./provider');
 const { parseProposal, buildLocator, toSource } = require('./proposal');
 const { applyToSource } = require('./apply');
+const { renderHealHtml } = require('./render');
 
 const MAX_SNAPSHOT_CHARS = 12_000;
 
@@ -216,6 +217,28 @@ const run = async (name, getLocator, op) => {
 };
 
 /**
+ * Deja el heal en el reporte Allure: un tag filtrable y la evidencia legible,
+ * adjunta al step donde ocurrió. Si no hay reporter activo (tests unitarios)
+ * simplemente se omite.
+ * @param {HealEvent} event
+ */
+const annotateAllure = async (event) => {
+    try {
+        const allure = require('allure-js-commons');
+        await allure.tag('self-healed');
+        await allure.attachment(`Self-healing: ${event.name}`, renderHealHtml([event]), {
+            contentType: 'text/html',
+            fileExtension: '.html',
+        });
+    } catch (error) {
+        // la evidencia del reporte nunca debe romper el test
+        console.warn(
+            `[healing] no se pudo anotar el reporte Allure: ${error instanceof Error ? error.message : error}`
+        );
+    }
+};
+
+/**
  * @param {HealEvent} event
  * @param {ReturnType<typeof readConfig>} cfg
  */
@@ -229,6 +252,7 @@ const register = async (event, cfg) => {
         event.appliedTo = outcome.file;
         if (!outcome.applied) console.warn(`[healing] no se aplicó: ${outcome.reason}`);
     }
+    await annotateAllure(event);
     pending.push(event);
     all.push(event);
     fs.mkdirSync(cfg.outputDir, { recursive: true });

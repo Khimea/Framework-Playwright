@@ -1,4 +1,7 @@
 require('module-alias/register');
+// Registra el runtime de Allure: sin esta carga, allure.tag() y allure.attachment()
+// llamados desde los steps o las acciones se pierden en silencio (runtime vacío).
+require('allure-cucumberjs');
 const { Before, After, AfterStep, setDefaultTimeout, Status } = require('@cucumber/cucumber');
 const path = require('path');
 const utils = require('@utils');
@@ -12,6 +15,18 @@ setDefaultTimeout(60 * 1000);
 require('dotenv').config({
     path: path.resolve(__dirname, '../.env'),
 });
+
+// Allure convierte las variables ALLURE_LABEL_* en labels de cada test. Así el
+// reporte sabe con qué navegador y dispositivo corrió, y generate-report lo muestra
+// como parámetros (dentro de un hook, Allure asociaría los datos al hook, no al test).
+try {
+    const target = config.resolveTarget();
+    process.env.ALLURE_LABEL_browser = target.browserType;
+    process.env.ALLURE_LABEL_device = process.env.DEVICE || 'escritorio';
+    if (process.env.VIEWPORT) process.env.ALLURE_LABEL_viewport = process.env.VIEWPORT;
+} catch {
+    // Un DEVICE o BROWSER_TYPE inválido se informa con un mensaje claro en el hook Before.
+}
 
 Before(async () => {
     session.clear();
@@ -67,7 +82,6 @@ After(async function (scenario) {
     // Self-healing: un escenario curado pasa con aviso, no limpio.
     const healed = healing.takeEvents();
     if (healed.length > 0) {
-        this.attach(JSON.stringify(healed, null, 2), 'application/json');
         if (readConfig().failOnHeal) {
             throw new Error(
                 `Self-healing curó ${healed.length} locator(es) y HEALING_FAIL_ON_HEAL=true: ` +

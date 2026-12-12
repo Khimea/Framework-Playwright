@@ -1,4 +1,4 @@
-@regression
+@regression @epic:Catalogo @severity:normal
 Feature: Home - Catálogo de productos
 
     Como usuario de la tienda
