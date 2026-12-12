@@ -63,6 +63,10 @@ jobs:
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    # Un solo despliegue a Pages a la vez: los pushes seguidos esperan su turno.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       contents: read
       pages: write
