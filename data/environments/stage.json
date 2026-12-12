@@ -1,0 +1,4 @@
+{
+    "descripcion": "Ambiente stage de ejemplo: el único sitio disponible es Demoblaze, por eso apunta a la misma URL. Reemplazar baseUrl por la URL real del ambiente.",
+    "baseUrl": "https://www.demoblaze.com/"
+}

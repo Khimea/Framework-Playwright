@@ -22,6 +22,8 @@ const {
     SLOW_MIN_DELTA_MS,
 } = require('./history');
 
+const { readA11yItems, buildA11y, countAcross } = require('./a11y-summary');
+
 const BROWSER_ORDER = ['chromium', 'firefox', 'webkit'];
 // El nombre del navegador sale del nombre de una carpeta y termina en un href:
 // solo se aceptan nombres simples (nada de esquemas como javascript:, ni rutas).
@@ -36,7 +38,8 @@ const ICONS = {
  *   browser: string, total: number, passed: number, failed: number, broken: number,
  *   skipped: number, healed: number, flaky: number, durationMs: number,
  *   failures: Array<{ name: string, message: string }>, reportUrl: string,
- *   scenarios: Scenario[], scenariosMs: number
+ *   scenarios: Scenario[], scenariosMs: number,
+ *   a11y: import('./a11y-summary').A11ySummary | null
  * }} BrowserSummary
  */
 
@@ -73,7 +76,10 @@ const summarizeBrowser = (resultsDir, browser, history = {}) => {
         reportUrl: `${encodeURIComponent(browser)}/`,
         scenarios: [],
         scenariosMs: 0,
+        a11y: null,
     };
+    /** @type {Array<{ scenario: string, items: import('./a11y-summary').A11yItem[] }>} */
+    const a11yEntries = [];
     let first = Infinity;
     let last = 0;
 
@@ -104,6 +110,8 @@ const summarizeBrowser = (resultsDir, browser, history = {}) => {
                     .slice(0, 240),
             });
         }
+        const a11yItems = readA11yItems(final, resultsDir);
+        if (a11yItems) a11yEntries.push({ scenario: String(final.name ?? ''), items: a11yItems });
         // duración del intento final; solo los que pasaron se comparan con el historial
         const run = scenarioFromAttempts(attempts, browser);
         const samples = history[run.key] ?? [];
@@ -121,6 +129,7 @@ const summarizeBrowser = (resultsDir, browser, history = {}) => {
             if (a.stop) last = Math.max(last, a.stop);
         }
     }
+    summary.a11y = buildA11y(a11yEntries);
     summary.durationMs = last > first ? last - first : 0;
     summary.scenarios.sort((a, b) => b.durationMs - a.durationMs || a.name.localeCompare(b.name));
     return summary;
@@ -247,6 +256,39 @@ const renderPerf = (b) => {
     </div>`;
 };
 
+const IMPACT_LABEL = {
+    critical: 'crítica',
+    serious: 'seria',
+    moderate: 'moderada',
+    minor: 'menor',
+};
+
+/** @param {BrowserSummary} b */
+const renderA11yBrowser = (b) => {
+    const a = b.a11y;
+    if (!a) return '';
+    const head = `<div class="perf-head"><h3>${esc(b.browser)}</h3><span class="perf-total num">${esc(plural(a.checked, 'escenario revisado', 'escenarios revisados'))} · ${
+        a.violations.length
+            ? esc(plural(a.violations.length, 'regla con violaciones', 'reglas con violaciones'))
+            : 'sin violaciones'
+    }</span></div>`;
+    if (!a.violations.length) return `<div class="perf">${head}</div>`;
+    const items = a.violations
+        .map(
+            (v) => `<li class="impact-${esc(v.impact)}">
+        <span class="impact">${esc(IMPACT_LABEL[/** @type {keyof typeof IMPACT_LABEL} */ (v.impact)] ?? v.impact)}</span>
+        <span class="a11y-rule"><code>${esc(v.id)}</code> ${esc(v.help)}</span>
+        <span class="a11y-nodes num">${esc(plural(v.nodes, 'nodo', 'nodos'))}</span>
+      </li>`
+        )
+        .join('\n      ');
+    return `<div class="perf">${head}
+      <ol class="perf-list a11y-list" aria-label="Violaciones de accesibilidad en ${esc(b.browser)}">
+      ${items}
+      </ol>
+    </div>`;
+};
+
 /**
  * @param {BrowserSummary[]} browsers
  * @param {ReturnType<typeof readMeta>} meta
@@ -328,6 +370,18 @@ const renderPortal = (browsers, meta, now = new Date()) => {
   </section>`
         : '';
 
+    const a11yTotals = countAcross(browsers);
+    const a11yNote = a11yTotals.rules
+        ? `<p class="a11y-note"><a href="#a11y">Accesibilidad: ${esc(plural(a11yTotals.rules, 'regla con violaciones', 'reglas con violaciones'))}${a11yTotals.critical ? ` (${esc(plural(a11yTotals.critical, 'crítica', 'críticas'))})` : ''}</a></p>`
+        : '';
+    const a11ySection = browsers.some((b) => b.a11y)
+        ? `<section id="a11y" aria-labelledby="a11y-title">
+    <h2 id="a11y-title">Accesibilidad</h2>
+    <p class="perf-note">Resultado del chequeo con axe-core (WCAG 2 A y AA). En modo <code>report</code> no hace fallar el escenario, por eso se muestra acá. axe detecta solo una parte de los problemas: no reemplaza una revisión manual.</p>
+    ${browsers.map(renderA11yBrowser).join('\n    ')}
+  </section>`
+        : '';
+
     const metaBits = [
         meta.repo && esc(meta.repo),
         meta.runNumber && `run #${esc(meta.runNumber)}`,
@@ -359,6 +413,7 @@ ${css}
       <h1>${esc(headline)}</h1>
       <p class="lede">${esc(lede)}</p>
       ${cta}
+      ${a11yNote}
     </div>
     <p class="figure" role="img" aria-label="${passed} de ${total} escenarios pasaron"><span class="big">${passed}</span><span class="of">de ${total} escenarios pasaron</span></p>
   </div>
@@ -379,6 +434,7 @@ ${rows}
     ${heal}
   </section>
   ${perf}
+  ${a11ySection}
 </main>
 <footer><div class="wrap"><span>Generado por el workflow de regresión</span>${meta.runUrl ? `<a href="${esc(meta.runUrl)}">Ver el run en GitHub Actions</a>` : ''}</div></footer>
 </body>

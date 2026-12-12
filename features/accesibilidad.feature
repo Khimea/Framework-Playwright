@@ -1,4 +1,4 @@
-@a11y @epic:Accesibilidad @severity:minor
+@a11y @regression @epic:Accesibilidad @severity:minor
 Feature: Accesibilidad de la home
 
     Como usuario con tecnologías de apoyo

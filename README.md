@@ -99,6 +99,27 @@ Then('Validar acceso exitoso', async () => login.validateLogin());
 - Si cambia el flujo de negocio, se toca el task; los selectores no se enteran.
 - Las aserciones están todas en los tasks, así que un fallo siempre tiene el mismo origen.
 
+### Relación con POM y Screenplay
+
+> **LAT toma lo mejor del Page Object Model y lo mejor de Screenplay:** la escala de Screenplay, con mucha menos burocracia; la facilidad de POM, pero más escalable.
+
+No nace de cero. Es una arquitectura en capas **inspirada en** dos patrones conocidos: del Page Object Model toma la organización por página y su curva de entrada baja, y de [Screenplay](https://serenity-js.org/handbook/design/screenplay-pattern/) (y de las *Application Actions* de [Cypress](https://cypress.io/blog/stop-using-page-objects-and-start-using-app-actions)) toma la separación entre tareas y acciones. Lo propio es la combinación y el tamaño: tres capas con una sola responsabilidad cada una, sin actores ni clases por cada concepto.
+
+| | Page Object Model | Screenplay | **LAT** |
+|---|---|---|---|
+| **Cómo se organiza** | Una clase por página que lo mezcla todo | Actores, habilidades, tareas y preguntas | Tres capas por página: Locators, Actions, Tasks |
+| **Curva de entrada** | Baja | Alta | **Baja**: módulos de funciones |
+| **Ceremonia** | Poca | Mucha | **Poca** |
+| **Escala** | Se hincha: la clase de la página crece sin límite | Muy bien: piezas chicas y reutilizables | **Bien**: cada cambio toca una sola capa |
+| **Reutilizar un flujo** | Difícil, los métodos están pegados a una página | Fácil | **Fácil**: las tasks se combinan |
+| **Varios usuarios a la vez** | Se improvisa | Resuelto de fábrica | Se arma a mano |
+
+**Por qué escala mejor que POM.** En POM, la clase de una página termina mezclando "dónde está el botón", "hacer click" y "completar la compra". En LAT esas tres cosas viven separadas: si cambia el HTML se toca solo el locator, y si cambia el flujo de negocio se toca solo la task. Por eso el [self-healing](#self-healing-de-locators) puede reescribir un locator sin tocar nada más, y por eso el flujo de compra reutiliza tasks de varias páginas.
+
+**Por qué tiene menos burocracia que Screenplay.** No hay que definir actores, habilidades ni interfaces para empezar: una página nueva son tres archivos chicos y un archivo de steps.
+
+**Qué se cede a cambio.** Screenplay modela actores, así que resuelve mejor los escenarios con varios usuarios al mismo tiempo (un comprador y un administrador) o un mismo actor usando UI y API. En LAT eso se puede armar, pero no viene incluido. Es una decisión de diseño: se prioriza lo simple para el caso más común.
+
 ### Por qué los locators son funciones y no texto
 
 Cada locator se escribe como una función flecha:
@@ -195,8 +216,10 @@ const { getPage, getContext, getBrowser } = require('@session');
 
 | Variable | Por defecto | Para qué sirve |
 |---|---|---|
-| `WEB_URL` | vacía | URL a la que navega `navigate()`. Si falta, lanza un error explícito. |
-| `WEB_USERNAME` / `WEB_PASSWORD` | placeholders | Credenciales de prueba para los tests que las usen. |
+| `ENV` | sin definir | Ambiente de prueba (`qa`, `stage`...): elige la URL y los datos. Ver [Ambientes](#ambientes-env). Sin `ENV` todo funciona como antes. |
+| `WEB_URL` | vacía | URL a la que navega `navigate()`. **Gana sobre la del ambiente.** Si no hay `WEB_URL` ni `ENV`, lanza un error explícito. |
+| `API_URL` | `https://api.demoblaze.com` | Base de los tests de API (`@api`). |
+| `WEB_USERNAME` / `WEB_PASSWORD` | placeholders | Credenciales de prueba para los tests que las usen. Los escenarios de API que las necesitan se **omiten** (no fallan) si faltan, como en CI. |
 | `HEADLESS` | ventana visible | `true` corre sin ventana. |
 | `BROWSER_TYPE` | el del dispositivo, o `chromium` | `chromium`, `firefox` o `webkit`. Un iPhone corre en `webkit` salvo que lo fuerces. |
 | `DEVICE` | sin definir (escritorio) | Dispositivo a emular: un proyecto de `playwright.config.js` (`MobileChrome`, `MobileSafari`) o cualquier dispositivo de Playwright (`Pixel 7`, `iPhone 14`, `iPad Pro 11`). Si no existe, falla con un mensaje claro. |
@@ -207,6 +230,8 @@ const { getPage, getContext, getBrowser } = require('@session');
 | `EXPECT_TIMEOUT` | `15000` | Milisegundos que esperan las aserciones (`expect`). Fuera del runner de Playwright el valor por defecto sería de 5 s. |
 | `BLOCK_ADS` | desactivado | `true` aborta requests a redes de publicidad conocidas. |
 | `IGNORE_HTTPS_ERRORS` | `false` | `true` acepta certificados inválidos. Solo para ambientes de prueba con certificado propio. |
+| `UPDATE_BASELINES` | desactivado | `true` crea o reescribe las imágenes de referencia de la [regresión visual](#regresión-visual) en vez de compararlas. |
+| `VISUAL_MAX_DIFF_RATIO` | `0.01` | Fracción de píxeles que pueden diferir de la referencia (1% por defecto) antes de que `@visual` falle. |
 
 Todas las variables se leen al ejecutar, así que funcionan tanto desde el entorno del proceso (`cross-env`, CI) como desde `.env`.
 
@@ -221,21 +246,27 @@ npm run test:mobile             # MobileChrome (Pixel 5), headless; genera el re
 npm run test:responsive         # escritorio con viewport 390x844; genera el reporte
 npm run test:smoke              # solo @smoke: los escenarios críticos, rápido
 npm run test:a11y               # solo @a11y: chequeo de accesibilidad
+npm run test:api                # solo @api: tests de backend, sin abrir navegador
 npm run test:tag -- "@smoke"    # solo escenarios con ese tag
-npm run test:parallel           # 3 workers en paralelo (cada uno es un proceso aparte)
+npm run test:parallel           # 3 workers en paralelo (cada uno es un worker aparte)
+npm run test:ci:parallel        # como CI, pero en paralelo (ver "Paralelo" más abajo)
 npm run test:ci                 # como CI: reintenta 1 vez un escenario que falle
 ```
 
 ### Smoke y regresión (`@smoke` / `@regression`)
 
-Todos los features llevan `@regression`. Los escenarios críticos llevan además `@smoke` (a nivel de escenario): hoy el catálogo básico y el flujo completo de compra. Es el subconjunto que responde "¿está en pie lo esencial?" en segundos.
+La mayoría de los escenarios lleva `@regression`: UI, API y accesibilidad. Los escenarios críticos llevan además `@smoke` (a nivel de escenario): hoy el catálogo básico, el flujo completo de compra y el listado de productos por API. Es el subconjunto que responde "¿está en pie lo esencial?" en segundos.
+
+**`test:ci` filtra por `@regression`:** no corre literalmente todo lo que hay en `features/`, corre lo que está etiquetado como parte de la regresión. Hoy quedan afuera, a propósito:
+- Los 2 escenarios `@visual`: las baselines son de esta máquina y no sirven en el runner de CI (ver [Regresión visual](#regresión-visual)).
+- "Login con credenciales válidas" de `@api`: depende de una cuenta real creada en Demoblaze, que el framework no trae por defecto (ver [Tests de API](#tests-de-api)). Se puede correr igual con `npm run test:api`.
 
 | Qué corre | Cuándo | Cómo |
 |---|---|---|
 | `@smoke` | en cada pull request hacia `main` (`on-Smoke.yml`) y a mano | `npm run test:smoke` |
-| `@regression` (todo) | en cada push a `main` | `npm run test:ci` |
+| `@regression` | en cada push a `main` | `npm run test:ci` |
 
-El workflow de smoke no recibe secrets y corre con el healing apagado, porque los pull requests desde forks no tienen acceso a ellos. No publica en Pages. Para sumar un escenario al smoke, ponele `@smoke` encima del `Scenario`; mantené el conjunto corto.
+El workflow de smoke no recibe secrets y corre con el healing apagado, porque los pull requests desde forks no tienen acceso a ellos. No publica en Pages. Para sumar un escenario al smoke o a la regresión, ponele el tag correspondiente encima del `Scenario` (o del `Feature`, si aplica a todos sus escenarios); mantené el conjunto de smoke corto.
 
 ## Pruebas mobile y responsive
 
@@ -280,7 +311,7 @@ HEALING_PROVIDER=anthropic        # anthropic | openai | otro con HEALING_BASE_U
 ANTHROPIC_API_KEY=sk-ant-...      # o OPENAI_API_KEY (+ HEALING_MODEL)
 ```
 
-Con `HEALING_APPLY=true` el framework además **reescribe el locator roto** en `src/locators/<pagina>.locators.js` (solo locators sin parámetros) y le da formato con Prettier. Usa un archivo de lock, así que es seguro con `test:parallel`. Revisá el cambio con `git diff` antes de commitear. En CI se ignora: solo reporta.
+Con `HEALING_APPLY=true` el framework además **reescribe el locator roto** en `src/locators/<pagina>.locators.js` (solo locators sin parámetros) y le da formato con Prettier. La reescritura usa un archivo de lock, así que dos workers no se pisan al parchear el mismo archivo (el `cache.json` de healing, en cambio, no tiene lock: ver "Por qué CI no corre en paralelo"). Revisá el cambio con `git diff` antes de commitear. En CI se ignora: solo reporta.
 
 ### Probarlo en dos minutos
 
@@ -392,6 +423,43 @@ traces/             trazas de escenarios fallidos (TRACE=true)
 
 En un paso fallido el hook adjunta la captura al propio paso, además de la de fin de escenario.
 
+## Tests de API
+
+Los escenarios `@api` validan el backend de la tienda con el `request` de Playwright, **sin abrir un navegador**: son rápidos y sirven para detectar fallos de datos o de autenticación antes de llegar a la UI.
+
+```gherkin
+@api @epic:API @severity:normal
+Feature: API - Backend de la tienda
+
+  @regression
+  Scenario: La ficha de un producto devuelve su título
+    When Consulto por API el producto con id 1
+    Then La ficha devuelta tiene el título "Samsung galaxy s6"
+```
+
+- **Cliente:** `support/api/client.js` (base configurable con `API_URL`). Cada llamada se adjunta al reporte Allure con método, ruta, status y duración.
+- **Sin secretos en el reporte:** las contraseñas, los tokens y todo campo cuyo nombre sugiera un secreto se enmascaran antes de adjuntar o imprimir. También se enmascara la contraseña real en claro y en base64.
+- **Credenciales:** los escenarios de login leen `WEB_USERNAME` y `WEB_PASSWORD`. Si faltan (por ejemplo en CI, donde no hay `.env`) se **omiten** con un aviso en lugar de fallar. Si están y la API las rechaza, el escenario falla: es una señal real.
+- **"Login con credenciales válidas" no lleva `@regression`:** necesita una cuenta de verdad creada en Demoblaze (con `POST /signup`), que el framework no provee. Mientras tu `.env` no tenga una cuenta real, ese escenario queda afuera de `test:ci` y de CI, pero sigue corriendo con `npm run test:api`.
+- **Una rareza de Demoblaze:** `POST /login` responde `200` siempre. El éxito es el texto `Auth_token: ...` y el error es `{"errorMessage": "..."}`, así que se valida el contenido y no el status.
+- Un escenario de API puede llevar `@smoke` si es rápido y estable (hoy, el listado de productos).
+
+## Ambientes (`ENV`)
+
+Una variable elige contra qué ambiente se corre:
+
+```bash
+ENV=qa npm test
+ENV=stage npm run test:headless
+```
+
+| Qué | Cómo se resuelve |
+|---|---|
+| **URL** | `WEB_URL` (entorno o `.env`) **gana**; si no está, la `baseUrl` de `data/environments/<ENV>.json`. Sin `ENV` ni `WEB_URL`, error explícito. |
+| **Datos** | `data/<ENV>/<nombre>.json` si existe; si no, `data/<nombre>.json`. Así solo duplicás los datos que de verdad cambian entre ambientes. |
+
+Cada ambiente es un JSON: `{ "descripcion": "...", "baseUrl": "https://..." }`. Para sumar uno, creá `data/environments/<nombre>.json`; un `ENV` desconocido falla con la lista de los disponibles. Hoy `qa` y `stage` son de ejemplo y apuntan al mismo Demoblaze, el único sitio disponible: reemplazá la `baseUrl` por la real. El nombre del ambiente y la URL efectiva quedan en el reporte Allure (sección Environment). `ENV` y los nombres de archivo se validan contra caracteres de ruta (`ENV=../x` se rechaza).
+
 ## Accesibilidad (axe-core)
 
 Un step reutilizable analiza la página activa con [axe-core](https://github.com/dequelabs/axe-core) (reglas WCAG 2.0 A y AA) y adjunta el resultado al escenario en Allure: un JSON y una tabla con la regla, el impacto, la ayuda y los selectores de los nodos afectados.
@@ -416,6 +484,25 @@ También existe `Then La página no tiene violaciones de accesibilidad de impact
 - Esperá a que la página termine de cargar antes de analizar (por ejemplo, validando que el catálogo muestre un producto): si analizás a medias, el resultado cambia de una corrida a otra.
 - El chequeo se puede poner en cualquier punto de un flujo: la sesión sigue apuntando a tu página (axe abre una página en blanco que el framework ignora).
 
+## Regresión visual
+
+Los escenarios `@visual` comparan una captura de pantalla contra una imagen de referencia ("baseline") aprobada, para detectar cambios de diseño que un `expect` de texto no ve. `expect(page).toHaveScreenshot()` de `@playwright/test` solo funciona dentro de su propio runner, así que acá la comparación es propia, con [pixelmatch](https://github.com/mapbox/pixelmatch) y [pngjs](https://github.com/pngjs/pngjs) (`support/visual.js`).
+
+```gherkin
+@visual @epic:Visual @severity:minor
+Scenario: La portada se ve igual que la referencia
+  Given Dirigirse a demoblaze website
+  Then La pantalla coincide con la referencia "home"
+```
+
+- **Sin baseline:** el escenario falla con un mensaje claro que indica correr `npm run test:visual:update`.
+- **Generar o actualizar baselines:** `npm run test:visual:update` (`UPDATE_BASELINES=true`). Las imágenes quedan en `visual/baselines/<nombre>-<proyecto>.png` y **se versionan en git**: son la referencia del equipo, no un artefacto descartable.
+- **`<proyecto>`** es el navegador o dispositivo más el viewport (ej. `chromium-1920x1080`): una baseline de un navegador no se usa para otro. Hoy solo hay baselines de chromium escritorio; para correr `@visual` en otro navegador o en mobile hace falta generar las suyas.
+- **Umbral:** `VISUAL_MAX_DIFF_RATIO` (1% por defecto) tolera diferencias chicas de renderizado. Si el tamaño de la imagen no coincide con la baseline, falla directamente.
+- **Estabilidad:** antes de capturar, se espera el contenido que carga por AJAX, que las imágenes terminen de cargar y una red "quieta" acotada (no un `networkidle` sin límite, que en Demoblaze no estabiliza). El carrusel de la home se enmascara, porque cambia solo.
+- **En un fallo:** quedan `diff.png` y `actual.png` en `output/visual/<nombre>-<proyecto>/`, y los tres (baseline, actual, diff) se adjuntan al escenario en Allure.
+- **No entra en la regresión de CI todavía:** `@visual` no lleva `@regression` a propósito, porque las baselines dependen del sistema operativo y la fuente que renderiza, y en el runner de GitHub Actions probablemente difieran de las generadas en local. Súmalo a CI cuando tengas baselines generadas ahí mismo.
+
 ## Calidad de código
 
 ```bash
@@ -430,7 +517,8 @@ npm run test:unit     # tests del framework (node:test), sin navegador
 - **Pre-commit (husky + lint-staged):** al hacer `git commit`, los `.js` y `.json` que cambiaste pasan por ESLint (con `--fix`) y Prettier. Se instala solo con `npm install` (script `prepare`).
 - **Tests del framework:** `support/__tests__/` cubre cómo se resuelven `DEVICE`, `VIEWPORT` y `BROWSER_TYPE` y el comportamiento de la sesión. Corren en menos de un segundo porque no abren un navegador.
 - **Reintentos:** `test:ci` usa `--retry 1`: un escenario que falla se repite una vez y el reporte lo marca como reintentado. Sirve para absorber fallas intermitentes sin esconderlas.
-- **Paralelo:** `test:parallel` reparte los escenarios entre 3 procesos. `session.js` es seguro porque cada worker tiene su propio estado.
+- **Paralelo:** `test:parallel` reparte los escenarios entre 3 workers. `session.js` es seguro porque cada worker tiene su propio estado.
+- **Por qué CI no corre en paralelo (todavía):** se midió con los 4 escenarios actuales. Con 3 workers el ahorro fue de unos 3 a 5 s sobre ~28 s (12 a 16 %), dentro del ruido de la máquina y de Demoblaze. Además mezclar corridas en serie y en paralelo ensucia la mediana del historial de performance (la marca "lento"), y con `HEALING=true` el `cache.json` de healing se comparte sin lock entre workers y `HEALING_MAX_CALLS` pasa a valer por worker. Conviene reconsiderarlo cuando la suite en serie pase de 2 a 3 minutos (unos 15 escenarios o más), dejando el historial medido en un solo modo y protegiendo la escritura del cache. `test:ci:parallel` queda disponible para probarlo.
 
 ## CI (GitHub Actions)
 
@@ -460,4 +548,4 @@ Los workflows definen `WEB_URL` en su bloque `env`, porque `.env` no se versiona
 
 ## Licencia
 
-[MIT](https://opensource.org/licenses/MIT)
+Distribuido bajo la licencia [MIT](LICENSE): podés usar, copiar, modificar y distribuir el código, conservando el aviso de copyright.

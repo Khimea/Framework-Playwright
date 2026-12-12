@@ -14,6 +14,9 @@
 *.png
 *.webm
 
+# Regresión visual: las baselines SÍ se versionan (el output de diffs cae en /output)
+!/visual/baselines/*.png
+
 # IDE
 .idea/
 .vscode/

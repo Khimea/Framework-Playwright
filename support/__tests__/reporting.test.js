@@ -266,3 +266,14 @@ test('enrich: un CR suelto no puede inyectar otra propiedad', () => {
     assert.equal(text.split('\n').filter(Boolean).length, 1);
     assert.ok(!text.includes('\r'));
 });
+
+test('el entorno del reporte incluye el ambiente y la URL efectiva', () => {
+    const conEnv = buildEnvironment({ ENV: 'qa' });
+    assert.equal(conEnv.Ambiente, 'qa');
+    assert.match(conEnv.URL, /^https?:\/\//); // la baseUrl de data/environments/qa.json
+    const explicita = buildEnvironment({ ENV: 'qa', WEB_URL: 'https://mi-sitio.test/' });
+    assert.equal(explicita.URL, 'https://mi-sitio.test/'); // WEB_URL gana
+    const sinNada = buildEnvironment({});
+    assert.equal(sinNada.Ambiente, 'default');
+    assert.equal(sinNada.URL, 'no definida');
+});

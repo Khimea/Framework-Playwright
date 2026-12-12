@@ -1,13 +1,12 @@
 require('module-alias/register');
 const healing = require('@healing');
 const { getPage } = require('@session');
+const { resolveEnvironment } = require('../../support/environment');
 const elements = require('@locators/home.locators').locators;
 
 class actions {
     async navigate() {
-        const url = process.env.WEB_URL;
-        if (!url) throw new Error('WEB_URL environment variable is not defined');
-        await getPage().goto(url);
+        await getPage().goto(resolveEnvironment().baseUrl);
     }
 
     /** @param {string} productName */

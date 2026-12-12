@@ -1,13 +1,14 @@
 require('module-alias/register');
 const { When, Then } = require('@cucumber/cucumber');
 const cart = require('@tasks/cart.task');
+const { loadData } = require('../../support/environment');
 
 When('Crear orden de compra', async function () {
     await cart.placeOrder();
 });
 
 When(/^Completar formulario compra con el json: (.*)$/, async function (json) {
-    const data = require(`@data/${json}.json`);
+    const data = loadData(json);
     await cart.fillPurchaseForm(data);
 });
 

@@ -439,6 +439,59 @@ h3 {
     font-weight: 600;
 }
 
+/* ---- accesibilidad ---- */
+.a11y-note {
+    margin: 1.25rem 0 0;
+    font: 500 0.875rem/1.4 var(--mono);
+}
+.a11y-note a {
+    color: var(--muted);
+    text-underline-offset: 0.25em;
+}
+.a11y-note a:hover {
+    color: var(--text);
+}
+.a11y-list li {
+    grid-template-columns: 6rem minmax(0, 1fr) auto;
+}
+.a11y-list li.impact-critical,
+.a11y-list li.impact-serious {
+    border-left-color: var(--fail);
+}
+.a11y-list li.impact-moderate {
+    border-left-color: var(--warn);
+}
+.impact {
+    justify-self: start;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid currentColor;
+    font: 600 0.8125rem/1.4 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+.impact-critical .impact,
+.impact-serious .impact {
+    color: var(--fail);
+}
+.impact-moderate .impact {
+    color: var(--warn);
+}
+.a11y-rule {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.a11y-rule code {
+    margin-right: 0.5rem;
+    font: 500 0.8125rem/1 var(--mono);
+    color: var(--muted);
+}
+.a11y-nodes {
+    text-align: right;
+    font: 400 0.8125rem/1.4 var(--mono);
+    color: var(--muted);
+}
+
 /* ---- móvil: la tabla se apila, sin scroll horizontal ---- */
 @media (max-width: 52rem) {
     .hero {
@@ -531,5 +584,15 @@ h3 {
             opacity: 0;
             transform: translateY(6px);
         }
+    }
+}
+
+@media (max-width: 52rem) {
+    .a11y-list li {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+    }
+    .a11y-nodes {
+        text-align: left;
     }
 }

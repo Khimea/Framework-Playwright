@@ -12,6 +12,10 @@
         "test:mobile": "cross-env HEADLESS=true DEVICE=MobileChrome VIDEO=true SCREENSHOT=true npm run test && npm run generate-report",
         "test:smoke": "cucumber-js features/*.feature --tags @smoke --retry 1 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
         "test:a11y": "cross-env A11Y_MODE=report cucumber-js features/*.feature --tags @a11y --format progress --format allure-cucumberjs/reporter:output/allure.log",
+        "test:api": "cucumber-js features/*.feature --tags @api --format progress --format allure-cucumberjs/reporter:output/allure.log",
+        "test:visual": "cucumber-js features/*.feature --tags @visual --format progress --format allure-cucumberjs/reporter:output/allure.log",
+        "test:visual:update": "cross-env UPDATE_BASELINES=true cucumber-js features/*.feature --tags @visual --format progress",
+        "test:ci:parallel": "cucumber-js features/*.feature --tags @regression --parallel 3 --retry 1 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
         "test:tag": "cucumber-js features/*.feature --tags",
         "generate-report": "node support/reporting/enrich.js output/allure-results && allure generate output/allure-results --clean -o output/allure-report",
         "lint": "eslint .",
@@ -21,7 +25,7 @@
         "test:responsive": "cross-env HEADLESS=true VIEWPORT=390x844 SCREENSHOT=true npm run test && npm run generate-report",
         "test:unit": "node --test",
         "typecheck": "tsc -p jsconfig.json",
-        "test:ci": "cucumber-js features/*.feature --retry 1 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
+        "test:ci": "cucumber-js features/*.feature --tags @regression --retry 1 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
         "test:parallel": "cucumber-js features/*.feature --parallel 3 --format progress --format json:output/report.json --format allure-cucumberjs/reporter:output/allure.log",
         "prepare": "husky"
     },
@@ -47,6 +51,8 @@
         "eslint": "^10.16.0",
         "husky": "^9.1.7",
         "lint-staged": "^17.7.0",
+        "pixelmatch": "^5.3.0",
+        "pngjs": "^7.0.0",
         "prettier": "^3.3.3",
         "typescript": "^7.0.2"
     },

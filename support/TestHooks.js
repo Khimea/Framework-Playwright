@@ -9,6 +9,7 @@ const session = require('@session');
 const healing = require('@healing');
 const { readConfig } = require('./healing/config');
 const config = require('./browser.Config');
+const { crearCliente, adjuntarAAllure } = require('./api/client');
 
 setDefaultTimeout(60 * 1000);
 
@@ -28,7 +29,7 @@ try {
     // Un DEVICE o BROWSER_TYPE inválido se informa con un mensaje claro en el hook Before.
 }
 
-Before(async () => {
+Before({ tags: 'not @api' }, async () => {
     session.clear();
     const browser = await config.getBrowser();
     session.setBrowser(browser);
@@ -62,7 +63,7 @@ AfterStep(async function ({ result }) {
     }
 });
 
-After(async function (scenario) {
+After({ tags: 'not @api' }, async function (scenario) {
     // Si el escenario va a fallar por HEALING_FAIL_ON_HEAL, también se conserva la
     // evidencia (captura y traza) como en cualquier otro fallo.
     const healed = healing.takeEvents();
@@ -96,4 +97,16 @@ After(async function (scenario) {
                 healed.map((e) => e.name).join(', ')
         );
     }
+});
+
+// Escenarios @api: solo el cliente HTTP de Playwright, sin navegador ni sesión de UI.
+// No se pisa el label "browser": Allure lo lee al iniciar el test, antes del Before, así
+// que cambiarlo aquí contaminaría al escenario siguiente.
+Before({ tags: '@api' }, async function () {
+    this.api = await crearCliente({ adjuntar: adjuntarAAllure });
+});
+
+After({ tags: '@api' }, async function () {
+    await this.api?.dispose();
+    this.api = null;
 });

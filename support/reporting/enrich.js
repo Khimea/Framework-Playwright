@@ -14,6 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { resolveEnvironment } = require('../environment');
 
 /** Orden importa: Allure asigna cada fallo a la primera categoría que coincide. */
 const CATEGORIES = [
@@ -92,6 +93,21 @@ const version = (id) => {
     }
 };
 
+const environmentName = (/** @type {NodeJS.ProcessEnv} */ env) =>
+    String(env.ENV || '').trim() || 'default';
+
+/**
+ * URL efectiva de la corrida: WEB_URL o, si no está, la del ambiente (ENV).
+ * @param {NodeJS.ProcessEnv} env
+ */
+const effectiveUrl = (env) => {
+    try {
+        return resolveEnvironment(env).baseUrl;
+    } catch {
+        return env.WEB_URL || 'no definida';
+    }
+};
+
 /**
  * @param {NodeJS.ProcessEnv} env
  * @param {{ browser?: string, device?: string, viewport?: string }} [info]
@@ -105,7 +121,8 @@ const buildEnvironment = (env, info = {}) => {
         Navegador: info.browser || env.BROWSER_TYPE || 'chromium',
         Dispositivo: info.device || env.DEVICE || 'escritorio',
         Viewport: info.viewport || env.VIEWPORT || 'por defecto',
-        URL: env.WEB_URL || 'no definida',
+        Ambiente: environmentName(env),
+        URL: effectiveUrl(env),
         Node: process.version,
         Sistema: `${os.platform()} ${os.release()}`,
         Playwright: version('@playwright/test'),
