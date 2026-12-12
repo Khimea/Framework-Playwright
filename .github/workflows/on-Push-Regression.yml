@@ -14,7 +14,6 @@ jobs:
       WEB_URL: https://www.demoblaze.com/
       HEALING: ${{ vars.HEALING || 'false' }}
       HEALING_FAIL_ON_HEAL: ${{ vars.HEALING_FAIL_ON_HEAL || 'false' }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
     - name: Checkout del código
       uses: actions/checkout@v7
@@ -34,6 +33,8 @@ jobs:
 
     - name: Run Playwright tests
       run: npx cross-env HEADLESS=true BROWSER_TYPE=${{ matrix.browser }} VIDEO=true SCREENSHOT=true npm run test:ci
+      env:
+        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
     - name: Resumen de self-healing
       if: ${{ !cancelled() }}
