@@ -32,7 +32,7 @@
     "author": "",
     "license": "MIT",
     "devDependencies": {
-        "@cucumber/cucumber": "^10.3.1",
+        "@cucumber/cucumber": "^13.3.0",
         "@eslint/js": "^10.0.1",
         "@playwright/test": "^1.50.1",
         "@types/node": "^20.19.39",
