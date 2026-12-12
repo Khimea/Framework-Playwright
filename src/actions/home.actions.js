@@ -1,4 +1,5 @@
 require('module-alias/register');
+const healing = require('@healing');
 const { getPage } = require('@session');
 const elements = require('@locators/home.locators').locators;
 
@@ -11,7 +12,11 @@ class actions {
 
     /** @param {string} productName */
     async clickProduct(productName) {
-        await elements.product(productName).click();
+        await healing.run(
+            `home.product(${productName})`,
+            () => elements.product(productName),
+            (el) => el.click()
+        );
     }
 }
 

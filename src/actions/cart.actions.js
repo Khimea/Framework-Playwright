@@ -1,43 +1,44 @@
 require('module-alias/register');
+const healing = require('@healing');
 const elements = require('@locators/cart.locators').locators;
 
 class actions {
     async placeOrder() {
-        await elements.placeOrderButton().click();
+        await healing.run('cart.placeOrderButton', elements.placeOrderButton, (el) => el.click());
     }
 
     /** @param {string} data */
     async typeName(data) {
-        await elements.inputName().fill(data);
+        await healing.run('cart.inputName', elements.inputName, (el) => el.fill(data));
     }
 
     /** @param {string} data */
     async typeCountry(data) {
-        await elements.inputCountry().fill(data);
+        await healing.run('cart.inputCountry', elements.inputCountry, (el) => el.fill(data));
     }
 
     /** @param {string} data */
     async typeCity(data) {
-        await elements.inputCity().fill(data);
+        await healing.run('cart.inputCity', elements.inputCity, (el) => el.fill(data));
     }
 
     /** @param {string} data */
     async typeCard(data) {
-        await elements.inputCard().fill(data);
+        await healing.run('cart.inputCard', elements.inputCard, (el) => el.fill(data));
     }
 
     /** @param {string} data */
     async typeMonth(data) {
-        await elements.inputMonth().fill(data);
+        await healing.run('cart.inputMonth', elements.inputMonth, (el) => el.fill(data));
     }
 
     /** @param {string} data */
     async typeYear(data) {
-        await elements.inputYear().fill(data);
+        await healing.run('cart.inputYear', elements.inputYear, (el) => el.fill(data));
     }
 
     async purchase() {
-        await elements.btnPurchase().click();
+        await healing.run('cart.btnPurchase', elements.btnPurchase, (el) => el.click());
     }
 }
 

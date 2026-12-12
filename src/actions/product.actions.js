@@ -1,4 +1,5 @@
 require('module-alias/register');
+const healing = require('@healing');
 const { getPage } = require('@session');
 const elements = require('@locators/product.locators').locators;
 
@@ -11,7 +12,7 @@ class actions {
     async addToCart() {
         const [dialog] = await Promise.all([
             getPage().waitForEvent('dialog'),
-            elements.addProductToCart().click(),
+            healing.run('product.addProductToCart', elements.addProductToCart, (el) => el.click()),
         ]);
         const message = dialog.message();
         await dialog.accept();

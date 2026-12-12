@@ -8,6 +8,7 @@ Framework de automatización web en JavaScript (CommonJS) con **Playwright**, **
 - Escenarios en Gherkin con Cucumber.
 - Patrón **LAT** (Locators, Actions, Tasks), organizado por página.
 - Reporte Allure con captura del paso fallido, screenshots, video y traza.
+- **Self-healing** opcional de locators con un modelo de IA (Anthropic, OpenAI o compatible).
 - Alias de módulos y `jsconfig.json` para el autocompletado del editor.
 - ESLint y Prettier.
 - Workflows de GitHub Actions: push, ejecución manual, todos los navegadores y mobile.
@@ -241,6 +242,58 @@ DEVICE="Pixel 7" VIEWPORT=600x900 npm test
 En PowerShell: `$env:DEVICE="iPhone 14"; npm test`. La lista completa de dispositivos está en la [documentación de Playwright](https://playwright.dev/docs/emulation#devices). Los dispositivos Apple necesitan `npx playwright install webkit`.
 
 En CI, los workflows manuales reciben `DEVICE` como entrada (`chromium`, `MobileChrome` o `MobileSafari`).
+
+## Self-healing de locators
+
+Cuando un locator deja de encontrar su elemento (por ejemplo, cambió el texto de un botón), el framework puede pedirle a un modelo de IA un locator de reemplazo, validarlo contra la página real y reintentar la acción. **Está apagado por defecto** y solo actúa cuando algo falla.
+
+### Cómo funciona
+
+1. Las actions llaman a `healing.run('<pagina>.<locator>', locator, operación)` en lugar de usar el locator directo.
+2. Si el elemento no aparece en `HEALING_WAIT_MS` (o hay más de uno), se manda al modelo el snapshot de accesibilidad de la página, **con los valores de los campos de texto, los correos y los números largos enmascarados**, y el locator roto.
+3. El modelo responde un JSON con un `getByRole`, `getByLabel`, `getByPlaceholder`, `getByText` o `getByTestId`. **Nunca se ejecuta código del modelo**: el JSON se valida contra esa lista cerrada y se arma con la API de Playwright.
+4. El candidato debe resolver a **exactamente un elemento visible** y **conservar el rol del original** (si el locator roto era un `button`, el reemplazo tiene que ser un `button`). Si es así, se reintenta la acción y, solo si la acción termina bien, se guarda el heal en una caché (`output/healing/cache.json`, por sitio, página y locator roto) para no pagar dos veces por el mismo problema. Si no hay candidato, la operación sigue como si el healing no existiera.
+5. Todo lo curado queda registrado: se adjunta al reporte Allure, se escribe en `output/healing/report-<pid>.json` con el código sugerido, y en CI aparece en el resumen del run. **Un test curado pasa con aviso, no limpio.**
+
+### Activarlo en local
+
+En `.env`:
+
+```env
+HEALING=true
+HEALING_PROVIDER=anthropic        # anthropic | openai | otro con HEALING_BASE_URL
+ANTHROPIC_API_KEY=sk-ant-...      # o OPENAI_API_KEY (+ HEALING_MODEL)
+```
+
+Con `HEALING_APPLY=true` el framework además **reescribe el locator roto** en `src/locators/<pagina>.locators.js` (solo locators sin parámetros) y le da formato con Prettier. Usa un archivo de lock, así que es seguro con `test:parallel`. Revisá el cambio con `git diff` antes de commitear. En CI se ignora: solo reporta.
+
+### Activarlo en CI
+
+1. En el repositorio, `Settings → Secrets and variables → Actions`, creá el **secret** `ANTHROPIC_API_KEY`.
+2. Creá la **variable** `HEALING` con el valor `true` (y opcionalmente `HEALING_FAIL_ON_HEAL=true`).
+
+Los workflows ya pasan esas tres cosas al paso de tests. Sin la variable `HEALING`, el healing queda apagado aunque el secret exista. Los pull requests de forks no reciben secrets, así que ahí no corre.
+
+### Variables
+
+| Variable | Default | Qué hace |
+|---|---|---|
+| `HEALING` | `false` | Enciende el self-healing. |
+| `HEALING_PROVIDER` | `anthropic` | `anthropic`, `openai` u otro nombre con `HEALING_BASE_URL` (API compatible con OpenAI). |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | | Clave del proveedor. `HEALING_API_KEY` pisa a ambas. |
+| `HEALING_MODEL` | `claude-haiku-5-5` (Anthropic) | Obligatorio con OpenAI u otros. |
+| `HEALING_BASE_URL` | la del proveedor | Para APIs compatibles u otro endpoint. |
+| `HEALING_WAIT_MS` | `15000` | Cuánto espera el elemento antes de intentar curar. |
+| `HEALING_MAX_CALLS` | `5` | Tope de consultas al modelo por proceso (control de gasto). |
+| `HEALING_FAIL_ON_HEAL` | `false` | Si es `true`, el escenario falla cuando algo se curó. Recomendado en CI. |
+| `HEALING_APPLY` | `false` | Reescribe el locator en el código (solo local). |
+
+### Qué tener en cuenta
+
+- **Puede ocultar un bug real.** Si un botón desapareció de verdad, el modelo podría proponer otro elemento parecido y el test pasaría cuando debería fallar. Por eso el heal siempre se reporta, y `HEALING_FAIL_ON_HEAL=true` hace que CI lo trate como falla.
+- **Privacidad.** Se envía a un servicio externo el snapshot de accesibilidad de la página. Se enmascaran los campos de texto, los correos y los números largos, pero **el resto del texto visible viaja tal cual**. No lo uses con aplicaciones cuyo contenido no pueda salir de tu red.
+- **Contenido hostil.** El texto de la página es dato no confiable y el prompt se lo indica al modelo, pero ninguna instrucción es infalible. Lo que protege de verdad es que la propuesta se valida (lista cerrada, un solo elemento visible, mismo rol) y que todo heal queda reportado.
+- **Qué cubre.** Cura las operaciones de las actions (`click`, `fill`). Las validaciones con `expect` en los tasks no se curan: si fallan, fallan.
 
 ## Reporte Allure
 

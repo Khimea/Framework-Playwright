@@ -53,6 +53,7 @@
         "@utils": "support/utils.js",
         "@session": "support/session.js",
         "@expect": "support/expect.js",
+        "@healing": "support/healing/index.js",
         "@locators": "src/locators",
         "@actions": "src/actions",
         "@tasks": "src/tasks",

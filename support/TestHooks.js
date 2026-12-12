@@ -3,6 +3,8 @@ const { Before, After, AfterStep, setDefaultTimeout, Status } = require('@cucumb
 const path = require('path');
 const utils = require('@utils');
 const session = require('@session');
+const healing = require('@healing');
+const { readConfig } = require('./healing/config');
 const config = require('./browser.Config');
 
 setDefaultTimeout(60 * 1000);
@@ -61,4 +63,16 @@ After(async function (scenario) {
 
     await utils.saveVideo(this, fileName);
     session.clear();
+
+    // Self-healing: un escenario curado pasa con aviso, no limpio.
+    const healed = healing.takeEvents();
+    if (healed.length > 0) {
+        this.attach(JSON.stringify(healed, null, 2), 'application/json');
+        if (readConfig().failOnHeal) {
+            throw new Error(
+                `Self-healing curó ${healed.length} locator(es) y HEALING_FAIL_ON_HEAL=true: ` +
+                    healed.map((e) => e.name).join(', ')
+            );
+        }
+    }
 });

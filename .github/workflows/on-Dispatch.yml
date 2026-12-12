@@ -57,6 +57,14 @@ jobs:
 
     - name: Run Playwright tests
       run: npx cross-env HEADLESS=true DEVICE=${{ github.event.inputs.DEVICES }} VIDEO=${{ github.event.inputs.VIDEO }} SCREENSHOT=${{ github.event.inputs.SCREENSHOT }} npm run test:ci
+      env:
+        HEALING: ${{ vars.HEALING || 'false' }}
+        HEALING_FAIL_ON_HEAL: ${{ vars.HEALING_FAIL_ON_HEAL || 'false' }}
+        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+    - name: Resumen de self-healing
+      if: ${{ !cancelled() }}
+      run: node support/healing/summary.js >> "$GITHUB_STEP_SUMMARY"
 
     - name: Generar reporte
       if: ${{ !cancelled() }}

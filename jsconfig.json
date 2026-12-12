@@ -14,6 +14,7 @@
             "@utils": ["./support/utils.js"],
             "@session": ["./support/session.js"],
             "@expect": ["./support/expect.js"],
+            "@healing": ["./support/healing/index.js"],
             "@data/*": ["./data/*"],
             "module-alias/register": ["./types/module-alias-register.d.ts"]
         },
