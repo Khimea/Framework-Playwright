@@ -267,6 +267,33 @@ ANTHROPIC_API_KEY=sk-ant-...      # o OPENAI_API_KEY (+ HEALING_MODEL)
 
 Con `HEALING_APPLY=true` el framework además **reescribe el locator roto** en `src/locators/<pagina>.locators.js` (solo locators sin parámetros) y le da formato con Prettier. Usa un archivo de lock, así que es seguro con `test:parallel`. Revisá el cambio con `git diff` antes de commitear. En CI se ignora: solo reporta.
 
+### Probarlo en dos minutos
+
+1. Activá el healing en `.env` como se muestra arriba.
+2. Rompé un locator a propósito, por ejemplo en `src/locators/cart.locators.js` cambiá `'Place Order'` por `'Place Ordr'`.
+3. Corré `npm run test:headless`.
+4. En la consola tiene que aparecer una línea como esta, y el escenario pasa:
+
+```text
+[healing] cart.placeOrderButton: getByRole('button', { name: 'Place Ordr' }) -> getByRole('button', { name: 'Place Order', exact: true }) (model)
+```
+
+5. Revisá lo que decidió el modelo en `output/healing/report-<pid>.json` (locator original, curado, código sugerido y el motivo en lenguaje natural) o en el adjunto del escenario en el reporte Allure.
+6. Devolvé el locator a su valor original. La segunda corrida con el mismo locator roto sale de la caché (`(cache)`) y no vuelve a consultar al modelo.
+
+Con `HEALING_APPLY=true` el paso 6 no hace falta de la misma forma: el framework deja corregido el archivo y lo revisás con `git diff`.
+
+### Si no funciona
+
+| Mensaje | Causa |
+|---|---|
+| `Falta la clave del modelo: definí ANTHROPIC_API_KEY` | La variable está vacía o no se cargó desde `.env`. |
+| `Falta HEALING_MODEL para este proveedor` | Con OpenAI u otro proveedor el modelo es obligatorio. |
+| `El modelo respondió 401` | Clave inválida o sin permisos. |
+| `se alcanzó HEALING_MAX_CALLS` | Se agotó el tope de consultas del proceso. Subí el valor o revisá por qué falla tanto. |
+| `el modelo propuso otro tipo de elemento; se descarta` | La guarda de rol rechazó el reemplazo. El test falla con el error original, como si el healing no existiera. |
+| El test falla igual, sin línea `[healing]` | El elemento no apareció dentro de `HEALING_WAIT_MS` y no hubo candidato válido, o el fallo está en una validación `expect` (esas no se curan). |
+
 ### Activarlo en CI
 
 1. En el repositorio, `Settings → Secrets and variables → Actions`, creá el **secret** `ANTHROPIC_API_KEY`.
