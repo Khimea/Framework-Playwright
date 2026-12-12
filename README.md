@@ -1,17 +1,71 @@
 # Framework-Playwright
 
+`QA · AUTOMATION · AI-ASSISTED`
+
+[![Test Regression on-push](https://github.com/Khimea/Framework-Playwright/actions/workflows/on-Push-Regression.yml/badge.svg?branch=main)](https://github.com/Khimea/Framework-Playwright/actions/workflows/on-Push-Regression.yml)
+[![Quality](https://github.com/Khimea/Framework-Playwright/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/Khimea/Framework-Playwright/actions/workflows/quality.yml)
+[![Reporte en vivo](https://img.shields.io/badge/reporte-en%20vivo-0b6e66?style=flat-square)](https://khimea.github.io/Framework-Playwright/)
+[![License: MIT](https://img.shields.io/badge/licencia-MIT-0b6e66?style=flat-square)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![Playwright](https://img.shields.io/badge/Playwright-chromium%20%7C%20firefox%20%7C%20webkit-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev)
+
 Framework de automatización web en JavaScript (CommonJS) con **Playwright**, **Cucumber** (Gherkin) y **Allure**. Los tests de ejemplo corren contra [Demoblaze](https://www.demoblaze.com).
+
+No es solo "hacer click y comparar texto": arma un flujo completo de calidad — patrón propio en capas, self-healing con IA, tests de API y de accesibilidad, regresión visual, CI en tres navegadores y un reporte publicado que cualquiera puede abrir sin credenciales.
+
+```
+PASS  patrón propio en capas (LAT), no un Page Object de manual
+PASS  self-healing de locators con IA, con evidencia del cambio
+PASS  tests de API, accesibilidad y regresión visual, no solo UI
+PASS  CI en 3 navegadores + reporte público, sin credenciales
+FAIL  login por API con cuenta real — depende de vos, no se oculta
+```
+
+Cada estado es real, generado por la última corrida en `main`, no ilustrativo. **[→ Ver el reporte completo](https://khimea.github.io/Framework-Playwright/)**:
+
+[![Portada del reporte](docs/portal-screenshot.png)](https://khimea.github.io/Framework-Playwright/)
 
 ## Qué incluye
 
-- Playwright para manejar el navegador (Chromium, Firefox, WebKit y emulación mobile).
-- Escenarios en Gherkin con Cucumber.
-- Patrón **LAT** (Locators, Actions, Tasks), organizado por página.
-- Reporte Allure con captura del paso fallido, screenshots, video y traza.
-- **Self-healing** opcional de locators con un modelo de IA (Anthropic, OpenAI o compatible).
-- Alias de módulos y `jsconfig.json` para el autocompletado del editor.
-- ESLint y Prettier.
-- Workflows de GitHub Actions: push, ejecución manual, todos los navegadores y mobile.
+- **Patrón propio: LAT** (Locators, Actions, Tasks), organizado por página — ver [por qué, y cómo se compara con Page Object Model y Screenplay](#relación-con-pom-y-screenplay).
+- **Self-healing de locators** con un modelo de IA (Anthropic, OpenAI o compatible): cuando un selector se rompe, lo repara solo y deja evidencia del cambio.
+- **Tests de API** con el `request` de Playwright, sin abrir navegador, y **credenciales siempre enmascaradas** en el reporte.
+- **Accesibilidad automática** con axe-core (WCAG 2 A/AA), con tarjeta propia en la portada.
+- **Regresión visual** con comparación de imágenes (pixelmatch), sin depender del runner nativo de Playwright.
+- **Multiambiente** (`ENV=qa`, `stage`...): URL y datos de prueba por ambiente, con la misma suite.
+- **Reporte Allure enriquecido** + **portada propia** en GitHub Pages: estado por navegador, duración por escenario con historial y marca de lentitud, intermitentes, curados por self-healing.
+- **CI en tres navegadores** (Chromium, Firefox, WebKit) + mobile, con smoke tests en cada PR y regresión completa en cada push.
+- Calidad de código: ESLint, Prettier, TypeScript en modo chequeo (`checkJs`) y tests unitarios del propio framework, con pre-commit automático.
+
+<details>
+<summary><strong>Tabla de contenidos</strong></summary>
+
+- [Requisitos](#requisitos)
+- [Instalación](#instalación)
+- [Patrón LAT: Locators, Actions, Tasks](#patrón-lat-locators-actions-tasks)
+  - [Por qué los locators son funciones y no texto](#por-qué-los-locators-son-funciones-y-no-texto)
+  - [Cómo escribir locators](#cómo-escribir-locators)
+  - [Relación con POM y Screenplay](#relación-con-pom-y-screenplay)
+- [Páginas del proyecto](#páginas-del-proyecto)
+- [Estructura](#estructura)
+- [Variables de entorno](#variables-de-entorno)
+- [Correr los tests](#correr-los-tests)
+  - [Smoke y regresión (`@smoke` / `@regression`)](#smoke-y-regresión-smoke--regression)
+- [Pruebas mobile y responsive](#pruebas-mobile-y-responsive)
+- [Self-healing de locators](#self-healing-de-locators)
+- [Reporte Allure](#reporte-allure)
+- [Tests de API](#tests-de-api)
+- [Ambientes (`ENV`)](#ambientes-env)
+- [Accesibilidad (axe-core)](#accesibilidad-axe-core)
+- [Regresión visual](#regresión-visual)
+- [Calidad de código](#calidad-de-código)
+- [CI (GitHub Actions)](#ci-github-actions)
+- [Contribución](#contribución)
+- [Licencia](#licencia)
+
+</details>
+
+---
 
 ## Requisitos
 
@@ -212,7 +266,12 @@ const { getPage, getContext, getBrowser } = require('@session');
 - **Popups:** si una acción abre una pestaña nueva, el hook llama a `setPage(popup)` y los locators siguientes ya apuntan a ella.
 - `peekPage()`, `peekContext()` y `peekBrowser()` devuelven el valor o `null` sin lanzar error; los usan los hooks de limpieza y de evidencia.
 
+---
+
 ## Variables de entorno
+
+<details>
+<summary>Ver las 16 variables (referencia; abrir solo cuando haga falta)</summary>
 
 | Variable | Por defecto | Para qué sirve |
 |---|---|---|
@@ -234,6 +293,8 @@ const { getPage, getContext, getBrowser } = require('@session');
 | `VISUAL_MAX_DIFF_RATIO` | `0.01` | Fracción de píxeles que pueden diferir de la referencia (1% por defecto) antes de que `@visual` falle. |
 
 Todas las variables se leen al ejecutar, así que funcionan tanto desde el entorno del proceso (`cross-env`, CI) como desde `.env`.
+
+</details>
 
 ## Correr los tests
 
@@ -288,6 +349,8 @@ DEVICE="Pixel 7" VIEWPORT=600x900 npm test
 En PowerShell: `$env:DEVICE="iPhone 14"; npm test`. La lista completa de dispositivos está en la [documentación de Playwright](https://playwright.dev/docs/emulation#devices). Los dispositivos Apple necesitan `npx playwright install webkit`.
 
 En CI, los workflows manuales reciben `DEVICE` como entrada (`chromium`, `MobileChrome` o `MobileSafari`).
+
+---
 
 ## Self-healing de locators
 
@@ -502,6 +565,8 @@ Scenario: La portada se ve igual que la referencia
 - **Estabilidad:** antes de capturar, se espera el contenido que carga por AJAX, que las imágenes terminen de cargar y una red "quieta" acotada (no un `networkidle` sin límite, que en Demoblaze no estabiliza). El carrusel de la home se enmascara, porque cambia solo.
 - **En un fallo:** quedan `diff.png` y `actual.png` en `output/visual/<nombre>-<proyecto>/`, y los tres (baseline, actual, diff) se adjuntan al escenario en Allure.
 - **No entra en la regresión de CI todavía:** `@visual` no lleva `@regression` a propósito, porque las baselines dependen del sistema operativo y la fuente que renderiza, y en el runner de GitHub Actions probablemente difieran de las generadas en local. Súmalo a CI cuando tengas baselines generadas ahí mismo.
+
+---
 
 ## Calidad de código
 

@@ -17,6 +17,9 @@
 # Regresión visual: las baselines SÍ se versionan (el output de diffs cae en /output)
 !/visual/baselines/*.png
 
+# README: screenshot real de la portada publicada
+!/docs/portal-screenshot.png
+
 # IDE
 .idea/
 .vscode/
