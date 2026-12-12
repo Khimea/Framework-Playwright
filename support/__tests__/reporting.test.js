@@ -228,3 +228,41 @@ test('heal: la evidencia HTML escapa los datos del modelo', () => {
     assert.match(html, /Self-healing: 1 locator curado/);
     assert.ok(!html.includes('<script>1</script>'));
 });
+
+test('portada: ignora carpetas con nombres peligrosos y escapa el href', () => {
+    const root = fixture({ chromium: [['a', {}]] });
+    for (const name of ['a b', '.oculto', 'x.y', 'jav(1)script']) {
+        const dir = path.join(root, `${name}-reportes`, 'allure-results');
+        fs.mkdirSync(dir, { recursive: true });
+        writeResult(dir, 'x', {});
+    }
+    assert.deepEqual(
+        collect(root).map((b) => b.browser),
+        ['chromium']
+    );
+});
+
+test('portada y enrich: un resultado corrupto se omite sin tumbar el resto', () => {
+    const root = fixture({ chromium: [['ok', {}]] });
+    const dir = path.join(root, 'chromium-reportes', 'allure-results');
+    fs.writeFileSync(path.join(dir, 'roto-result.json'), '{ no es json');
+    assert.equal(summarizeBrowser(dir, 'chromium').total, 1);
+    assert.doesNotThrow(() => enrich(dir, {}));
+});
+
+test('portada: dos intentos que pasaron no son intermitentes', () => {
+    const root = fixture({
+        chromium: [
+            ['a', { historyId: 'h', start: 1000, stop: 1500 }],
+            ['a', { historyId: 'h', start: 2000, stop: 3000 }],
+        ],
+    });
+    const s = summarizeBrowser(path.join(root, 'chromium-reportes', 'allure-results'), 'chromium');
+    assert.equal(s.flaky, 0);
+});
+
+test('enrich: un CR suelto no puede inyectar otra propiedad', () => {
+    const text = toProperties({ URL: 'https://x\rClave=valor' });
+    assert.equal(text.split('\n').filter(Boolean).length, 1);
+    assert.ok(!text.includes('\r'));
+});

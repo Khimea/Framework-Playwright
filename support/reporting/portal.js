@@ -11,9 +11,27 @@ const path = require('path');
 const { escapeHtml: esc } = require('./html');
 
 const BROWSER_ORDER = ['chromium', 'firefox', 'webkit'];
+// El nombre del navegador sale del nombre de una carpeta y termina en un href:
+// solo se aceptan nombres simples (nada de esquemas como javascript:, ni rutas).
+const SAFE_BROWSER = /^([a-z0-9][a-z0-9_-]*)-reportes$/i;
 const ICONS = {
     pass: '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 10.5l4 4 8-9"/></svg>',
     fail: '<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M5 5l10 10M15 5L5 15"/></svg>',
+};
+
+/**
+ * Lee un JSON; devuelve null (con aviso) si está corrupto.
+ * @param {string} file
+ */
+const readJson = (file) => {
+    try {
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (error) {
+        console.warn(
+            `Se omite ${path.basename(file)}: ${error instanceof Error ? error.message : error}`
+        );
+        return null;
+    }
 };
 
 /**
@@ -36,7 +54,8 @@ const summarizeBrowser = (resultsDir, browser) => {
     /** @type {Map<string, any[]>} */
     const byTest = new Map();
     for (const file of fs.readdirSync(resultsDir).filter((f) => f.endsWith('-result.json'))) {
-        const result = JSON.parse(fs.readFileSync(path.join(resultsDir, file), 'utf8'));
+        const result = readJson(path.join(resultsDir, file));
+        if (!result) continue; // un resultado corrupto no debe tumbar la portada
         const key = result.historyId || result.fullName || result.uuid;
         byTest.set(key, [...(byTest.get(key) ?? []), result]);
     }
@@ -53,7 +72,7 @@ const summarizeBrowser = (resultsDir, browser) => {
         flaky: 0,
         durationMs: 0,
         failures: [],
-        reportUrl: `${browser}/`,
+        reportUrl: `${encodeURIComponent(browser)}/`,
     };
     let first = Infinity;
     let last = 0;
@@ -66,7 +85,10 @@ const summarizeBrowser = (resultsDir, browser) => {
             ? final.status
             : 'broken';
         summary[/** @type {'passed'|'failed'|'broken'|'skipped'} */ (status)]++;
-        if (status === 'passed' && attempts.length > 1) summary.flaky++;
+        // intermitente: pasó, pero antes hubo un intento que no pasó
+        if (status === 'passed' && attempts.slice(0, -1).some((a) => a.status !== 'passed')) {
+            summary.flaky++;
+        }
         if (
             final.labels?.some(
                 (/** @type {any} */ l) => l.name === 'tag' && l.value === 'self-healed'
@@ -100,7 +122,7 @@ const collect = (root) => {
     if (!fs.existsSync(root)) return [];
     return fs
         .readdirSync(root)
-        .map((dir) => /^(.+)-reportes$/.exec(dir)?.[1])
+        .map((dir) => SAFE_BROWSER.exec(dir)?.[1])
         .filter((b) => b && fs.existsSync(path.join(root, `${b}-reportes`, 'allure-results')))
         .map((b) =>
             summarizeBrowser(

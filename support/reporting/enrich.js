@@ -55,6 +55,22 @@ const LABEL_TO_PARAMETER = {
     viewport: 'Viewport',
 };
 
+/**
+ * Lee un JSON; devuelve null (con aviso) si está corrupto, para que un solo
+ * resultado dañado no detenga la publicación de todos los reportes.
+ * @param {string} file
+ */
+const readJsonSafe = (file) => {
+    try {
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (error) {
+        console.warn(
+            `Se omite ${path.basename(file)}: ${error instanceof Error ? error.message : error}`
+        );
+        return null;
+    }
+};
+
 /** @param {string[]} args */
 const git = (args) => {
     try {
@@ -104,7 +120,7 @@ const buildEnvironment = (env, info = {}) => {
 /** @param {Record<string, string>} entries */
 const toProperties = (entries) =>
     Object.entries(entries)
-        .map(([key, value]) => `${key}=${String(value).replace(/\r?\n/g, ' ')}`)
+        .map(([key, value]) => `${key}=${String(value).replace(/[\r\n]+/g, ' ')}`)
         .join('\n') + '\n';
 
 /** @param {NodeJS.ProcessEnv} env */
@@ -138,7 +154,8 @@ const labelsToParameters = (dir) => {
     let changed = 0;
     for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('-result.json'))) {
         const full = path.join(dir, file);
-        const result = JSON.parse(fs.readFileSync(full, 'utf8'));
+        const result = readJsonSafe(full);
+        if (!result) continue;
         const parameters = result.parameters ?? [];
         const labels = result.labels ?? [];
         const kept = [];
@@ -173,7 +190,8 @@ const labelsToParameters = (dir) => {
 const runInfoFrom = (dir) => {
     const file = fs.readdirSync(dir).find((f) => f.endsWith('-result.json'));
     if (!file) return {};
-    const result = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    const result = readJsonSafe(path.join(dir, file));
+    if (!result) return {};
     /** @param {string} label @param {string} parameter */
     const pick = (label, parameter) =>
         result.labels?.find((/** @type {any} */ l) => l.name === label)?.value ??

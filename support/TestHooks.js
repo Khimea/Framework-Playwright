@@ -57,7 +57,11 @@ AfterStep(async function ({ result }) {
 });
 
 After(async function (scenario) {
-    const failed = scenario.result?.status === Status.FAILED;
+    // Si el escenario va a fallar por HEALING_FAIL_ON_HEAL, también se conserva la
+    // evidencia (captura y traza) como en cualquier otro fallo.
+    const healed = healing.takeEvents();
+    const failOnHeal = healed.length > 0 && readConfig().failOnHeal;
+    const failed = scenario.result?.status === Status.FAILED || failOnHeal;
     const fileName = await utils.getNameFile(scenario);
 
     // Screenshot SIEMPRE en fallos; si no falló, respeta el flag SCREENSHOT
@@ -79,14 +83,11 @@ After(async function (scenario) {
     await utils.saveVideo(this, fileName);
     session.clear();
 
-    // Self-healing: un escenario curado pasa con aviso, no limpio.
-    const healed = healing.takeEvents();
-    if (healed.length > 0) {
-        if (readConfig().failOnHeal) {
-            throw new Error(
-                `Self-healing curó ${healed.length} locator(es) y HEALING_FAIL_ON_HEAL=true: ` +
-                    healed.map((e) => e.name).join(', ')
-            );
-        }
+    // Self-healing: un escenario curado pasa con aviso, no limpio (salvo HEALING_FAIL_ON_HEAL).
+    if (failOnHeal) {
+        throw new Error(
+            `Self-healing curó ${healed.length} locator(es) y HEALING_FAIL_ON_HEAL=true: ` +
+                healed.map((e) => e.name).join(', ')
+        );
     }
 });
