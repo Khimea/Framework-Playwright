@@ -44,7 +44,7 @@
         "@playwright/test": "^1.50.1",
         "@types/node": "^26.6.11",
         "allure-commandline": "^2.33.0",
-        "allure-cucumberjs": "^3.2.1",
+        "allure-cucumberjs": "^3.17.0",
         "allure-js-commons": "^3.16.0",
         "cross-env": "^10.1.0",
         "dotenv": "^18.0.10",
